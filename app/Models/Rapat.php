@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
 class Rapat extends Model
@@ -27,6 +28,12 @@ class Rapat extends Model
 
     /** Jeda minimal (menit) antar rapat di tempat yang sama */
     public const JEDA_MENIT = 30;
+
+    /**
+     * Jumlah rapat tertunggak (waktu lewat, belum diselesaikan) yang mengunci pembuatan rapat baru.
+     * 3 = terkunci saat mencapai 3 rapat. Ubah ke 4 bila maksudnya "lebih dari 3".
+     */
+    public const BATAS_TERTUNGGAK = 3;
 
     /** Status yang dianggap batal (huruf kecil). */
     public const STATUS_BATAL = ['batal', 'dibatalkan'];
@@ -71,6 +78,65 @@ class Rapat extends Model
         return $id === null
             ? $query->whereRaw('1 = 0')
             : $query->where($this->qualifyColumn('user_id'), $id);
+    }
+
+    /**
+     * Rapat yang waktunya sudah lewat tetapi belum diselesaikan:
+     * status "Belum Terlaksana" dan tanggal sudah lewat, atau hari ini dengan jam selesai sudah lewat.
+     * Memakai ekspresiStatus() agar aturannya sama persis dengan label status di seluruh aplikasi.
+     */
+    public function scopeTertunggak($query)
+    {
+        return $query->whereRaw('(' . static::ekspresiStatus(static::punyaKolom('waktu_selesai')) . ") = 'terlewat'");
+    }
+
+    /**
+     * Daftar rapat tertunggak milik user login.
+     * Super Admin tidak dibatasi, jadi hasilnya selalu kosong untuk Super Admin.
+     */
+    public static function tertunggakMilikSaya()
+    {
+        if (static::bolehSemua()) {
+            return collect();
+        }
+
+        return static::milikSaya()
+            ->tertunggak()
+            ->orderBy('tanggal')
+            ->orderBy('waktu')
+            ->get();
+    }
+
+    /**
+     * Status kunci halaman Buat Rapat.
+     *
+     * Aturan:
+     *  - Mencapai BATAS_TERTUNGGAK rapat tertunggak -> halaman terkunci.
+     *  - Setelah terkunci, tetap terkunci sampai SEMUA rapat tertunggak diselesaikan (jumlah = 0).
+     *  - Super Admin tidak pernah terkunci.
+     *
+     * @return array{0: \Illuminate\Support\Collection, 1: bool} [daftar rapat tertunggak, terkunci?]
+     */
+    public static function kunciBuat(): array
+    {
+        $daftar = static::tertunggakMilikSaya();
+
+        if (static::bolehSemua()) {
+            return [$daftar, false];
+        }
+
+        $kunci = 'kunci_buat_rapat_' . auth()->id();
+
+        if ($daftar->isEmpty()) {
+            Cache::forget($kunci);              // semua sudah selesai -> buka kunci
+            return [$daftar, false];
+        }
+
+        if ($daftar->count() >= static::BATAS_TERTUNGGAK) {
+            Cache::forever($kunci, true);       // mencapai batas -> kunci sampai semua selesai
+        }
+
+        return [$daftar, (bool) Cache::get($kunci, false)];
     }
 
     public function kelompok()

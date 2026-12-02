@@ -10,4 +10,13 @@ class Pegawai extends Model
     protected $primaryKey = 'id_pegawai';
     public $timestamps = false;
     protected $guarded = [];
+
+    protected $casts = [
+        'aktif' => 'boolean',
+    ];
+
+    public function scopeAktif($query)
+    {
+        return $query->where('aktif', 1);
+    }
 }

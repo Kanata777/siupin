@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    'sim' => [
+        'url'      => env('SIM_API_URL'),
+        'key'      => env('SIM_API_KEY'),
+        'auth'     => env('SIM_API_AUTH', 'header'),
+        'key_name' => env('SIM_API_KEY_NAME', 'X-API-KEY'),
+    ],
+
 ];

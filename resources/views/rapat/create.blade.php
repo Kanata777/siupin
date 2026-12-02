@@ -348,6 +348,36 @@
         /* ---------- Lain-lain ---------- */
         .rapat-buat .alert.gagal ul { margin:0; padding-left:18px; }
 
+        /* ---------- Kunci halaman (rapat tertunggak) ---------- */
+        .rapat-buat .kunci-area { position:relative; }
+        .rapat-buat .kunci-area.terkunci .kunci-isi {
+            filter:blur(5px); opacity:.55; pointer-events:none; user-select:none;
+            max-height:80vh; overflow:hidden;
+        }
+        .rapat-buat .kunci-overlay {
+            position:absolute; inset:0; z-index:50; display:flex; align-items:flex-start; justify-content:center;
+            padding:48px 16px; background:rgba(246,249,253,.45);
+        }
+        .rapat-buat .kunci-kartu {
+            width:100%; max-width:520px; padding:24px; text-align:center;
+            background:#fff; border:1px solid var(--rb-line); border-radius:12px;
+            box-shadow:0 12px 36px rgba(20,48,94,.22);
+        }
+        .rapat-buat .kunci-ikon {
+            display:grid; place-items:center; width:44px; height:44px; margin:0 auto 10px;
+            border-radius:50%; background:#fcebc7; color:#865800; font-size:22px; font-weight:800;
+        }
+        .rapat-buat .kunci-kartu h2 { margin:0 0 6px; font-size:18px; color:var(--rb-navy); }
+        .rapat-buat .kunci-kartu p  { margin:0 0 14px; font-size:13.5px; line-height:1.5; color:var(--rb-mute); }
+        .rapat-buat .kunci-daftar { list-style:none; margin:0 0 16px; padding:0; max-height:220px; overflow:auto; text-align:left; }
+        .rapat-buat .kunci-daftar li {
+            display:flex; align-items:center; justify-content:space-between; gap:10px;
+            padding:10px 12px; border:1px solid var(--rb-line-soft); border-radius:8px; margin-bottom:8px;
+        }
+        .rapat-buat .kunci-daftar b { display:block; font-size:13px; }
+        .rapat-buat .kunci-daftar small { color:var(--rb-mute); font-size:12px; }
+        .rapat-buat .kunci-daftar form { margin:0; flex:none; }
+
         @@media (max-width:1000px) {
             .rapat-buat .grid-dua { grid-template-columns:1fr; }
         }
@@ -359,6 +389,7 @@
             .rapat-buat .aksi-bar .spasi { display:none; }
             .rapat-buat .aksi-bar .btn { flex:1 1 140px; }
             .rapat-buat .aksi-status, .rapat-buat .aksi-status select { width:100%; }
+            .rapat-buat .kunci-overlay { padding:24px 12px; }
         }
         @@media (prefers-reduced-motion:reduce) {
             .rapat-buat .wk-isi, .rapat-buat .acc-panah { transition:none; }
@@ -413,6 +444,10 @@
             && $keMenit($wSelesai) > $bukaM && $keMenit($wSelesai) <= $tutupM) {
             $slotSelesai[] = $wSelesai; sort($slotSelesai);
         }
+
+        // Kunci halaman: user biasa dengan rapat tertunggak >= batas
+        $terkunci        = !empty($terkunci);
+        $rapatTertunggak = $rapatTertunggak ?? collect();
     @endphp
 
     @if ($errors->any())
@@ -421,391 +456,438 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('rapat.store') }}" id="formRapat" enctype="multipart/form-data">
-        @csrf
-        <input type="hidden" name="peserta_json" id="pesertaJson" value="{{ old('peserta_json') }}">
+    {{-- Pesan gagal dari aksi status (mis. tombol "Selesaikan" pada kartu peringatan) --}}
+    @if (session('galat'))
+        <div class="alert gagal" role="alert">
+            <ul><li>{{ session('galat') }}</li></ul>
+        </div>
+    @endif
 
-        <div class="grid-dua">
+    <div class="kunci-area {{ $terkunci ? 'terkunci' : '' }}">
+        <div class="kunci-isi" @if ($terkunci) inert aria-hidden="true" @endif>
 
-            {{-- ================= DETAIL RAPAT ================= --}}
-            <section class="panel">
-                <h3 class="judul-panel"><svg class="i"><use href="#i-edit"/></svg> Detail Rapat</h3>
+            <form method="POST" action="{{ route('rapat.store') }}" id="formRapat" enctype="multipart/form-data">
+                @csrf
+                <input type="hidden" name="peserta_json" id="pesertaJson" value="{{ old('peserta_json') }}">
 
-                <div class="isi-panel">
-                    <div class="f">
-                        <label for="nama_rapat">Nama Rapat <span class="wajib">*</span></label>
-                        <input type="text" id="nama_rapat" name="nama_rapat" maxlength="100" required
-                               value="{{ old('nama_rapat') }}" placeholder="Contoh: Rapat Koordinasi Program SDM 2027">
-                    </div>
+                <div class="grid-dua">
 
-                    <div class="f">
-                        <label for="catatan_rapat">Agenda / Topik</label>
-                        <textarea id="catatan_rapat" name="catatan_rapat" rows="2" maxlength="255"
-                                  placeholder="Pembahasan rapat">{{ old('catatan_rapat') }}</textarea>
-                    </div>
+                    {{-- ================= DETAIL RAPAT ================= --}}
+                    <section class="panel">
+                        <h3 class="judul-panel"><svg class="i"><use href="#i-edit"/></svg> Detail Rapat</h3>
 
-                    {{-- ===== Jadwal: tanggal, mulai, selesai ===== --}}
-                    <div class="wk">
-                        <span class="wk-label" id="labelWaktu">Jadwal Rapat <span class="wajib">*</span></span>
-                        <span class="sembunyi-visual" id="teksTanggal">—</span>
-                        {{-- elemen lama; dipertahankan agar skrip lain tidak error --}}
-                        <span id="teksWaktu" class="sembunyi-visual" aria-hidden="true">—</span>
-
-                        <div class="wk-baris" role="group" aria-labelledby="labelWaktu">
-                            <div class="wk-kolom">
-                                <small>Tanggal</small>
-                                <div class="wk-pilih">
-                                    <svg class="i"><use href="#i-kalender"/></svg>
-                                    <input type="date" id="tanggal" name="tanggal" required
-                                           min="{{ now()->toDateString() }}" aria-label="Tanggal rapat"
-                                           value="{{ old('tanggal', now()->toDateString()) }}">
-                                </div>
-                            </div>
-                            <div class="wk-kolom">
-                                <small>Mulai</small>
-                                <div class="wk-pilih">
-                                    <svg class="i"><use href="#i-jam"/></svg>
-                                    <select id="waktu" name="waktu" required aria-label="Waktu mulai">
-                                        @foreach ($slotMulai as $s)
-                                            <option value="{{ $s }}" @selected($s === $wMulai)>{{ $s }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
+                        <div class="isi-panel">
+                            <div class="f">
+                                <label for="nama_rapat">Nama Rapat <span class="wajib">*</span></label>
+                                <input type="text" id="nama_rapat" name="nama_rapat" maxlength="100" required
+                                       value="{{ old('nama_rapat') }}" placeholder="Contoh: Rapat Koordinasi Program SDM 2027">
                             </div>
 
-                            @if ($punya['selesai'])
-                                <div class="wk-kolom">
-                                    <small>Selesai</small>
-                                    <div class="wk-pilih">
-                                        <svg class="i"><use href="#i-jam"/></svg>
-                                        <select id="waktu_selesai" name="waktu_selesai" required aria-label="Waktu selesai">
-                                            @foreach ($slotSelesai as $s)
-                                                <option value="{{ $s }}" @selected($s === $wSelesai)>{{ $s }}</option>
-                                            @endforeach
-                                        </select>
+                            <div class="f">
+                                <label for="catatan_rapat">Agenda / Topik</label>
+                                <textarea id="catatan_rapat" name="catatan_rapat" rows="2" maxlength="255"
+                                          placeholder="Pembahasan rapat">{{ old('catatan_rapat') }}</textarea>
+                            </div>
+
+                            {{-- ===== Jadwal: tanggal, mulai, selesai ===== --}}
+                            <div class="wk">
+                                <span class="wk-label" id="labelWaktu">Jadwal Rapat <span class="wajib">*</span></span>
+                                <span class="sembunyi-visual" id="teksTanggal">—</span>
+                                {{-- elemen lama; dipertahankan agar skrip lain tidak error --}}
+                                <span id="teksWaktu" class="sembunyi-visual" aria-hidden="true">—</span>
+
+                                <div class="wk-baris" role="group" aria-labelledby="labelWaktu">
+                                    <div class="wk-kolom">
+                                        <small>Tanggal</small>
+                                        <div class="wk-pilih">
+                                            <svg class="i"><use href="#i-kalender"/></svg>
+                                            <input type="date" id="tanggal" name="tanggal" required
+                                                   min="{{ now()->toDateString() }}" aria-label="Tanggal rapat"
+                                                   value="{{ old('tanggal', now()->toDateString()) }}">
+                                        </div>
+                                    </div>
+                                    <div class="wk-kolom">
+                                        <small>Mulai</small>
+                                        <div class="wk-pilih">
+                                            <svg class="i"><use href="#i-jam"/></svg>
+                                            <select id="waktu" name="waktu" required aria-label="Waktu mulai">
+                                                @foreach ($slotMulai as $s)
+                                                    <option value="{{ $s }}" @selected($s === $wMulai)>{{ $s }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    @if ($punya['selesai'])
+                                        <div class="wk-kolom">
+                                            <small>Selesai</small>
+                                            <div class="wk-pilih">
+                                                <svg class="i"><use href="#i-jam"/></svg>
+                                                <select id="waktu_selesai" name="waktu_selesai" required aria-label="Waktu selesai">
+                                                    @foreach ($slotSelesai as $s)
+                                                        <option value="{{ $s }}" @selected($s === $wSelesai)>{{ $s }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                        </div>
+                                    @endif
+                                </div>
+
+                                {{-- Pemberitahuan bila ada jam yang sudah terlewat (hanya untuk tanggal hari ini) --}}
+                                <p class="wk-hint wk-peringatan" id="infoLewat" aria-live="polite" hidden></p>
+
+                                @if ($punya['selesai'])
+                                    <div class="wk-preset" role="group" aria-label="Pilihan cepat">
+                                        <button type="button" class="wk-chip" data-mulai="07:00" data-selesai="12:00">Pagi 07:00–12:00</button>
+                                        <button type="button" class="wk-chip" data-mulai="13:00" data-selesai="15:00">Siang 13:00–15:00</button>
+                                        <button type="button" class="wk-chip" data-mulai="07:00" data-selesai="15:00">Fullday 07:00–15:00</button>
+                                    </div>
+                                @endif
+
+                                {{-- Garis waktu visual --}}
+                                <div class="wk-garis" aria-hidden="true">
+                                    <div class="wk-jalur">
+                                        <div class="wk-isi" id="garisIsi"></div>
+                                        <span class="wk-batas"></span>
+                                    </div>
+                                    <div class="wk-skala">
+                                        <span style="left:0">07:00</span>
+                                        <span style="left:25%">09:00</span>
+                                        <span style="left:62.5%">12:00</span>
+                                        <span style="left:100%">15:00</span>
+                                    </div>
+                                </div>
+
+                                {{-- Sesi ditentukan otomatis dari jam mulai & selesai --}}
+                                <div class="wk-ringkas">
+                                    <label class="judul">Sesi Rapat</label>
+                                    <span id="badgeSesi" class="badge-sesi" aria-live="polite">—</span>
+                                    <span class="bantu-inline" id="infoSesi"></span>
+                                </div>
+                                <p class="wk-hint">
+                                    Jam rapat {{ $jamBuka }}–{{ $jamTutup }}. Pagi: selesai paling lambat {{ $batasSiang }}. Siang: mulai {{ $batasSiang }} atau lebih. Fullday: melewati {{ $batasSiang }}.
+                                    Tempat yang sama memerlukan jeda minimal 30 menit setelah rapat sebelumnya selesai.
+                                </p>
+                            </div>
+
+                            {{-- ===== Tempat & metode ===== --}}
+                            <div class="f-baris">
+                                <div class="f">
+                                    <label for="id_tempat">Tempat Rapat <span class="wajib">*</span></label>
+                                    <div class="baris-tempat">
+                                        <div class="ikon-input">
+                                            <svg class="i"><use href="#i-ruang"/></svg>
+                                            <select id="id_tempat" name="id_tempat" required>
+                                                <option value="" id="opsiKosongTempat">— Pilih tempat —</option>
+                                                @foreach ($tempat as $t)
+                                                    @php $label = $t->nama_tempat . ($t->gedung ? ' (' . $t->gedung . ')' : ''); @endphp
+                                                    <option value="{{ $t->id_tempat }}" data-label="{{ $label }}" @selected((string) old('id_tempat') === (string) $t->id_tempat)>
+                                                        {{ $label }}
+                                                    </option>
+                                                @endforeach
+                                                <option value="luar" data-label="Tempat di luar kantor (sementara)" @selected((string) old('id_tempat') === 'luar')>
+                                                    + Tempat di luar kantor (sementara)
+                                                </option>
+                                            </select>
+                                        </div>
+                                        <span id="badgeTempat" class="badge-tempat"></span>
+                                    </div>
+                                </div>
+
+                                <div class="f">
+                                    <span class="f-label" id="labelMetode">Metode Rapat</span>
+                                    <div class="metode-grup" role="radiogroup" aria-labelledby="labelMetode">
+                                        <label class="radio">
+                                            <input type="radio" name="metode" value="tatap_muka" @checked(old('metode', 'tatap_muka') === 'tatap_muka')>
+                                            <svg class="i"><use href="#i-users"/></svg> Tatap Muka
+                                        </label>
+                                        <label class="radio">
+                                            <input type="radio" name="metode" value="daring" @checked(old('metode') === 'daring')>
+                                            <svg class="i"><use href="#i-ruang"/></svg> Daring (Online)
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="status-tempat" id="statusTempat" aria-live="polite"></div>
+
+                            {{-- Tempat di luar kantor: hanya untuk rapat ini, TIDAK disimpan ke daftar Tempat Rapat --}}
+                            <div id="barisTempatLuar" class="tempat-luar" hidden>
+                                <div class="tempat-luar-judul">Tempat di luar kantor — hanya untuk rapat ini, tidak disimpan ke daftar tempat.</div>
+
+                                <div class="f-baris">
+                                    <div class="f">
+                                        <label for="tempat_luar_nama">Nama tempat <span class="wajib">*</span></label>
+                                        <input type="text" id="tempat_luar_nama" name="tempat_luar_nama" maxlength="60"
+                                               value="{{ old('tempat_luar_nama') }}" placeholder="Contoh: Hotel Santika, Aula Kecamatan">
+                                    </div>
+                                    <div class="f">
+                                        <label for="tempat_luar_ket">Link Google Maps</label>
+                                        <input type="text" id="tempat_luar_ket" name="tempat_luar_ket" maxlength="100"
+                                               value="{{ old('tempat_luar_ket') }}" placeholder="Contoh: https://maps.google.com/...">
+                                    </div>
+                                </div>
+
+                                <p class="bantu">Keterangan ini ikut tertulis di pesan WhatsApp ke peserta. Ketersediaan tempat tidak diperiksa.</p>
+                            </div>
+
+                            <div id="barisLink" class="f" hidden>
+                                <label for="link_rapat">Link Rapat Online</label>
+                                <input type="url" id="link_rapat" name="link_rapat" value="{{ old('link_rapat') }}"
+                                       placeholder="https://meet.google.com/... atau https://zoom.us/...">
+                            </div>
+
+                            @if ($punya['lampiran'])
+                                <div class="f">
+                                    <span class="f-label">Lampiran (Opsional)</span>
+                                    <div class="lampiran-baris">
+                                        <label class="btn-file">
+                                            <input type="file" id="lampiran" name="lampiran" accept=".pdf,.doc,.docx" class="sembunyi">
+                                            <svg class="i"><use href="#i-klip"/></svg> <span id="namaFile">Pilih File</span>
+                                        </label>
+                                        <span class="bantu-inline">Undangan, TOR, atau dokumen pendukung (PDF/DOC)</span>
                                     </div>
                                 </div>
                             @endif
                         </div>
+                    </section>
 
-                        {{-- Pemberitahuan bila ada jam yang sudah terlewat (hanya untuk tanggal hari ini) --}}
-                        <p class="wk-hint wk-peringatan" id="infoLewat" aria-live="polite" hidden></p>
+                    {{-- ================= PESERTA RAPAT ================= --}}
+                    <section class="panel">
+                        <h3 class="judul-panel"><svg class="i"><use href="#i-users"/></svg> Peserta Rapat</h3>
 
-                        @if ($punya['selesai'])
-                            <div class="wk-preset" role="group" aria-label="Pilihan cepat">
-                                <button type="button" class="wk-chip" data-mulai="07:00" data-selesai="12:00">Pagi 07:00–12:00</button>
-                                <button type="button" class="wk-chip" data-mulai="13:00" data-selesai="15:00">Siang 13:00–15:00</button>
-                                <button type="button" class="wk-chip" data-mulai="07:00" data-selesai="15:00">Fullday 07:00–15:00</button>
-                            </div>
-                        @endif
-
-                        {{-- Garis waktu visual --}}
-                        <div class="wk-garis" aria-hidden="true">
-                            <div class="wk-jalur">
-                                <div class="wk-isi" id="garisIsi"></div>
-                                <span class="wk-batas"></span>
-                            </div>
-                            <div class="wk-skala">
-                                <span style="left:0">07:00</span>
-                                <span style="left:25%">09:00</span>
-                                <span style="left:62.5%">12:00</span>
-                                <span style="left:100%">15:00</span>
-                            </div>
-                        </div>
-
-                        {{-- Sesi ditentukan otomatis dari jam mulai & selesai --}}
-                        <div class="wk-ringkas">
-                            <label class="judul">Sesi Rapat</label>
-                            <span id="badgeSesi" class="badge-sesi" aria-live="polite">—</span>
-                            <span class="bantu-inline" id="infoSesi"></span>
-                        </div>
-                        <p class="wk-hint">
-                            Jam rapat {{ $jamBuka }}–{{ $jamTutup }}. Pagi: selesai paling lambat {{ $batasSiang }}. Siang: mulai {{ $batasSiang }} atau lebih. Fullday: melewati {{ $batasSiang }}.
-                            Tempat yang sama memerlukan jeda minimal 30 menit setelah rapat sebelumnya selesai.
-                        </p>
-                    </div>
-
-                    {{-- ===== Tempat & metode ===== --}}
-                    <div class="f-baris">
-                        <div class="f">
-                            <label for="id_tempat">Tempat Rapat <span class="wajib">*</span></label>
-                            <div class="baris-tempat">
-                                <div class="ikon-input">
-                                    <svg class="i"><use href="#i-ruang"/></svg>
-                                    <select id="id_tempat" name="id_tempat" required>
-                                        <option value="" id="opsiKosongTempat">— Pilih tempat —</option>
-                                        @foreach ($tempat as $t)
-                                            @php $label = $t->nama_tempat . ($t->gedung ? ' (' . $t->gedung . ')' : ''); @endphp
-                                            <option value="{{ $t->id_tempat }}" data-label="{{ $label }}" @selected((string) old('id_tempat') === (string) $t->id_tempat)>
-                                                {{ $label }}
-                                            </option>
-                                        @endforeach
-                                        <option value="luar" data-label="Tempat di luar kantor (sementara)" @selected((string) old('id_tempat') === 'luar')>
-                                            + Tempat di luar kantor (sementara)
-                                        </option>
-                                    </select>
-                                </div>
-                                <span id="badgeTempat" class="badge-tempat"></span>
-                            </div>
-                        </div>
-
-                        <div class="f">
-                            <span class="f-label" id="labelMetode">Metode Rapat</span>
-                            <div class="metode-grup" role="radiogroup" aria-labelledby="labelMetode">
-                                <label class="radio">
-                                    <input type="radio" name="metode" value="tatap_muka" @checked(old('metode', 'tatap_muka') === 'tatap_muka')>
-                                    <svg class="i"><use href="#i-users"/></svg> Tatap Muka
-                                </label>
-                                <label class="radio">
-                                    <input type="radio" name="metode" value="daring" @checked(old('metode') === 'daring')>
-                                    <svg class="i"><use href="#i-ruang"/></svg> Daring (Online)
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="status-tempat" id="statusTempat" aria-live="polite"></div>
-
-                    {{-- Tempat di luar kantor: hanya untuk rapat ini, TIDAK disimpan ke daftar Tempat Rapat --}}
-                    <div id="barisTempatLuar" class="tempat-luar" hidden>
-                        <div class="tempat-luar-judul">Tempat di luar kantor — hanya untuk rapat ini, tidak disimpan ke daftar tempat.</div>
-
-                        <div class="f-baris">
-                            <div class="f">
-                                <label for="tempat_luar_nama">Nama tempat <span class="wajib">*</span></label>
-                                <input type="text" id="tempat_luar_nama" name="tempat_luar_nama" maxlength="60"
-                                       value="{{ old('tempat_luar_nama') }}" placeholder="Contoh: Hotel Santika, Aula Kecamatan">
-                            </div>
-                            <div class="f">
-                                <label for="tempat_luar_ket">Link Google Maps</label>
-                                <input type="text" id="tempat_luar_ket" name="tempat_luar_ket" maxlength="100"
-                                       value="{{ old('tempat_luar_ket') }}" placeholder="Contoh: https://maps.google.com/...">
-                            </div>
-                        </div>
-
-                        <p class="bantu">Keterangan ini ikut tertulis di pesan WhatsApp ke peserta. Ketersediaan tempat tidak diperiksa.</p>
-                    </div>
-
-                    <div id="barisLink" class="f" hidden>
-                        <label for="link_rapat">Link Rapat Online</label>
-                        <input type="url" id="link_rapat" name="link_rapat" value="{{ old('link_rapat') }}"
-                               placeholder="https://meet.google.com/... atau https://zoom.us/...">
-                    </div>
-
-                    @if ($punya['lampiran'])
-                        <div class="f">
-                            <span class="f-label">Lampiran (Opsional)</span>
-                            <div class="lampiran-baris">
-                                <label class="btn-file">
-                                    <input type="file" id="lampiran" name="lampiran" accept=".pdf,.doc,.docx" class="sembunyi">
-                                    <svg class="i"><use href="#i-klip"/></svg> <span id="namaFile">Pilih File</span>
-                                </label>
-                                <span class="bantu-inline">Undangan, TOR, atau dokumen pendukung (PDF/DOC)</span>
-                            </div>
-                        </div>
-                    @endif
-                </div>
-            </section>
-
-            {{-- ================= PESERTA RAPAT ================= --}}
-            <section class="panel">
-                <h3 class="judul-panel"><svg class="i"><use href="#i-users"/></svg> Peserta Rapat</h3>
-
-                <div class="isi-panel">
-                    <div class="tab-peserta-bar">
-                        <button type="button" class="tab-peserta aktif" data-tab="pilih">
-                            <svg class="i"><use href="#i-users"/></svg> Pilih Peserta
-                        </button>
-                        <button type="button" class="tab-peserta" data-tab="kelompok">
-                            <svg class="i"><use href="#i-layers"/></svg> Kelompok Sementara
-                        </button>
-                    </div>
-
-                    {{-- Tab: Pilih Peserta --}}
-                    <div id="tabPilih" class="isi-tab">
-                        <div class="kotak-pilih">
-                            <div class="kotak-cari">
-                                <svg class="i"><use href="#i-cari"/></svg>
-                                <input type="search" id="cariPegawai" placeholder="Cari pegawai (nama, NIK, unit, atau jabatan)..." autocomplete="off">
-                                <div id="hasilCari" class="hasil-cari" hidden></div>
+                        <div class="isi-panel">
+                            <div class="tab-peserta-bar">
+                                <button type="button" class="tab-peserta aktif" data-tab="pilih">
+                                    <svg class="i"><use href="#i-users"/></svg> Pilih Peserta
+                                </button>
+                                <button type="button" class="tab-peserta" data-tab="kelompok">
+                                    <svg class="i"><use href="#i-layers"/></svg> Kelompok Sementara
+                                </button>
                             </div>
 
-                            <div class="acc" data-jenis="unit">
-                                <div class="acc-kepala">
-                                    <label class="acc-judul"><input type="checkbox" class="acc-semua"> <svg class="i ikon-biru"><use href="#i-gedung"/></svg> Direktorat / Unit</label>
-                                    <button type="button" class="acc-panah" aria-expanded="false" aria-label="Buka daftar unit"><svg class="i"><use href="#i-chevron"/></svg></button>
-                                </div>
-                                <div class="acc-isi" hidden>
-                                    @forelse ($units as $u)
-                                        <label class="acc-item"><input type="checkbox" class="acc-cek" data-jenis="unit" data-nilai="{{ $u }}"> {{ $u }}</label>
-                                    @empty
-                                        <span class="kosong-kecil">Belum ada data unit.</span>
-                                    @endforelse
+                            {{-- Tab: Pilih Peserta --}}
+                            <div id="tabPilih" class="isi-tab">
+                                <div class="kotak-pilih">
+                                    <div class="kotak-cari">
+                                        <svg class="i"><use href="#i-cari"/></svg>
+                                        <input type="search" id="cariPegawai" placeholder="Cari pegawai (nama, NIK, unit, atau jabatan)..." autocomplete="off">
+                                        <div id="hasilCari" class="hasil-cari" hidden></div>
+                                    </div>
+
+                                    <div class="acc" data-jenis="unit">
+                                        <div class="acc-kepala">
+                                            <label class="acc-judul"><input type="checkbox" class="acc-semua"> <svg class="i ikon-biru"><use href="#i-gedung"/></svg> Direktorat / Unit</label>
+                                            <button type="button" class="acc-panah" aria-expanded="false" aria-label="Buka daftar unit"><svg class="i"><use href="#i-chevron"/></svg></button>
+                                        </div>
+                                        <div class="acc-isi" hidden>
+                                            @forelse ($units as $u)
+                                                <label class="acc-item"><input type="checkbox" class="acc-cek" data-jenis="unit" data-nilai="{{ $u }}"> {{ $u }}</label>
+                                            @empty
+                                                <span class="kosong-kecil">Belum ada data unit.</span>
+                                            @endforelse
+                                        </div>
+                                    </div>
+
+                                    <div class="acc" data-jenis="jabatan">
+                                        <div class="acc-kepala">
+                                            <label class="acc-judul"><input type="checkbox" class="acc-semua"> <svg class="i ikon-biru"><use href="#i-users"/></svg> Jabatan</label>
+                                            <button type="button" class="acc-panah" aria-expanded="false" aria-label="Buka daftar jabatan"><svg class="i"><use href="#i-chevron"/></svg></button>
+                                        </div>
+                                        <div class="acc-isi" hidden>
+                                            @forelse ($jabatan as $j)
+                                                <label class="acc-item"><input type="checkbox" class="acc-cek" data-jenis="jabatan" data-nilai="{{ $j }}"> {{ $j }}</label>
+                                            @empty
+                                                <span class="kosong-kecil">Belum ada data jabatan.</span>
+                                            @endforelse
+                                        </div>
+                                    </div>
+
+                                    <div class="acc" data-jenis="kelompok">
+                                        <div class="acc-kepala">
+                                            <label class="acc-judul"><input type="checkbox" class="acc-semua"> <svg class="i ikon-biru"><use href="#i-users"/></svg> Kelompok Rapat <small>(Tersimpan)</small></label>
+                                            <button type="button" class="acc-panah" aria-expanded="false" aria-label="Buka daftar kelompok"><svg class="i"><use href="#i-chevron"/></svg></button>
+                                        </div>
+                                        <div class="acc-isi" id="isiKelompok" hidden></div>
+                                    </div>
+
+                                    {{-- Peserta dari luar: hanya untuk rapat ini, TIDAK masuk data pegawai --}}
+                                    <div class="peserta-luar">
+                                        <div class="peserta-luar-judul">
+                                            <svg class="i ikon-biru"><use href="#i-users"/></svg>
+                                            Tambah Peserta dari Luar <small>(sementara, tidak masuk daftar pegawai)</small>
+                                        </div>
+                                        <div class="peserta-luar-baris">
+                                            <input type="text" id="luarNama" maxlength="100" placeholder="Nama lengkap" autocomplete="off">
+                                            <input type="tel" id="luarWa" maxlength="20" inputmode="tel" placeholder="Nomor WA, mis. 0812xxxxxxx" autocomplete="off">
+                                            <button type="button" class="btn btn-biru" id="btnTambahLuar">Tambah</button>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
 
-                            <div class="acc" data-jenis="jabatan">
-                                <div class="acc-kepala">
-                                    <label class="acc-judul"><input type="checkbox" class="acc-semua"> <svg class="i ikon-biru"><use href="#i-users"/></svg> Jabatan</label>
-                                    <button type="button" class="acc-panah" aria-expanded="false" aria-label="Buka daftar jabatan"><svg class="i"><use href="#i-chevron"/></svg></button>
-                                </div>
-                                <div class="acc-isi" hidden>
-                                    @forelse ($jabatan as $j)
-                                        <label class="acc-item"><input type="checkbox" class="acc-cek" data-jenis="jabatan" data-nilai="{{ $j }}"> {{ $j }}</label>
-                                    @empty
-                                        <span class="kosong-kecil">Belum ada data jabatan.</span>
-                                    @endforelse
+                            {{-- Tab: Kelompok Sementara (hanya untuk rapat ini, tidak disimpan ke database) --}}
+                            <div id="tabKelompok" class="isi-tab" hidden>
+                                <div class="kotak-pilih">
+                                    <p class="bantu">Kelompok ini hanya berlaku untuk rapat yang sedang dibuat. Tidak disimpan ke database dan tidak muncul di daftar Kelompok Rapat. Anggotanya otomatis masuk ke Peserta Terpilih.</p>
+
+                                    <div class="f">
+                                        <label for="namaKelompok">Nama Kelompok</label>
+                                        <input type="text" id="namaKelompok" maxlength="100" placeholder="Contoh: Tim Verifikasi RKA" autocomplete="off">
+                                    </div>
+
+                                    <div class="f">
+                                        <span class="f-label">Cari Anggota</span>
+                                        <div class="kotak-cari">
+                                            <svg class="i"><use href="#i-cari"/></svg>
+                                            <input type="search" id="cariAnggota" placeholder="Cari pegawai (nama, NIK, unit, atau jabatan)..." autocomplete="off">
+                                            <div id="hasilAnggota" class="hasil-cari" hidden></div>
+                                        </div>
+                                    </div>
+
+                                    <div class="f">
+                                        <span class="f-label">Atau tambah dari luar <span class="bantu-inline">(tidak masuk daftar pegawai)</span></span>
+                                        <div class="grup-luar">
+                                            <input type="text" id="grupLuarNama" maxlength="100" placeholder="Nama lengkap" autocomplete="off">
+                                            <input type="tel" id="grupLuarWa" maxlength="20" inputmode="tel" placeholder="Nomor WA, mis. 0812xxxxxxx" autocomplete="off">
+                                            <button type="button" class="btn btn-biru" id="btnGrupLuar">Tambah</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="f">
+                                        <span class="f-label">Anggota kelompok: <b id="jumlahDraft">0 orang</b></span>
+                                        <div class="chip-draft" id="chipDraft"></div>
+                                    </div>
+
+                                    <div class="aksi-kelompok">
+                                        <button type="button" class="btn btn-biru" id="btnBuatGrup">Buat Kelompok</button>
+                                        <button type="button" class="btn" id="btnKosongDraft">Kosongkan</button>
+                                    </div>
+
+                                    {{-- Daftar kelompok sementara disembunyikan (anggota tetap tampil di Peserta Terpilih lewat tag kelompok).
+                                         Elemen dipertahankan agar buat-rapat.js tidak error. --}}
+                                    <div class="f" hidden>
+                                        <div class="daftar-grup" id="daftarGrup"></div>
+                                    </div>
                                 </div>
                             </div>
 
-                            <div class="acc" data-jenis="kelompok">
-                                <div class="acc-kepala">
-                                    <label class="acc-judul"><input type="checkbox" class="acc-semua"> <svg class="i ikon-biru"><use href="#i-users"/></svg> Kelompok Rapat <small>(Tersimpan)</small></label>
-                                    <button type="button" class="acc-panah" aria-expanded="false" aria-label="Buka daftar kelompok"><svg class="i"><use href="#i-chevron"/></svg></button>
+                            <div class="peserta-terpilih">
+                                <div class="peserta-kepala">
+                                    {{-- Judul disembunyikan secara visual; tetap ada untuk pembaca layar dan JS --}}
+                                    <div class="peserta-judul sembunyi-visual" id="judulPeserta">Peserta Terpilih (0 orang)</div>
+                                    <button type="button" class="btn-hapus-semua" id="btnHapusSemua" hidden>
+                                        <svg class="i"><use href="#i-x"/></svg> Hapus Semua
+                                    </button>
                                 </div>
-                                <div class="acc-isi" id="isiKelompok" hidden></div>
-                            </div>
-
-                            {{-- Peserta dari luar: hanya untuk rapat ini, TIDAK masuk data pegawai --}}
-                            <div class="peserta-luar">
-                                <div class="peserta-luar-judul">
-                                    <svg class="i ikon-biru"><use href="#i-users"/></svg>
-                                    Tambah Peserta dari Luar <small>(sementara, tidak masuk daftar pegawai)</small>
-                                </div>
-                                <div class="peserta-luar-baris">
-                                    <input type="text" id="luarNama" maxlength="100" placeholder="Nama lengkap" autocomplete="off">
-                                    <input type="tel" id="luarWa" maxlength="20" inputmode="tel" placeholder="Nomor WA, mis. 0812xxxxxxx" autocomplete="off">
-                                    <button type="button" class="btn btn-biru" id="btnTambahLuar">Tambah</button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {{-- Tab: Kelompok Sementara (hanya untuk rapat ini, tidak disimpan ke database) --}}
-                    <div id="tabKelompok" class="isi-tab" hidden>
-                        <div class="kotak-pilih">
-                            <p class="bantu">Kelompok ini hanya berlaku untuk rapat yang sedang dibuat. Tidak disimpan ke database dan tidak muncul di daftar Kelompok Rapat. Anggotanya otomatis masuk ke Peserta Terpilih.</p>
-
-                            <div class="f">
-                                <label for="namaKelompok">Nama Kelompok</label>
-                                <input type="text" id="namaKelompok" maxlength="100" placeholder="Contoh: Tim Verifikasi RKA" autocomplete="off">
-                            </div>
-
-                            <div class="f">
-                                <span class="f-label">Cari Anggota</span>
-                                <div class="kotak-cari">
+                                <div class="cari-terpilih" id="kotakCariTerpilih" hidden>
                                     <svg class="i"><use href="#i-cari"/></svg>
-                                    <input type="search" id="cariAnggota" placeholder="Cari pegawai (nama, NIK, unit, atau jabatan)..." autocomplete="off">
-                                    <div id="hasilAnggota" class="hasil-cari" hidden></div>
+                                    <input type="search" id="cariTerpilih" placeholder="Cari di peserta terpilih (nama atau nomor WA)..." autocomplete="off">
+                                    <span class="cari-terpilih-info" id="infoCariTerpilih" aria-live="polite"></span>
                                 </div>
-                            </div>
-
-                            <div class="f">
-                                <span class="f-label">Atau tambah dari luar <span class="bantu-inline">(tidak masuk daftar pegawai)</span></span>
-                                <div class="grup-luar">
-                                    <input type="text" id="grupLuarNama" maxlength="100" placeholder="Nama lengkap" autocomplete="off">
-                                    <input type="tel" id="grupLuarWa" maxlength="20" inputmode="tel" placeholder="Nomor WA, mis. 0812xxxxxxx" autocomplete="off">
-                                    <button type="button" class="btn btn-biru" id="btnGrupLuar">Tambah</button>
-                                </div>
-                            </div>
-
-                            <div class="f">
-                                <span class="f-label">Anggota kelompok: <b id="jumlahDraft">0 orang</b></span>
-                                <div class="chip-draft" id="chipDraft"></div>
-                            </div>
-
-                            <div class="aksi-kelompok">
-                                <button type="button" class="btn btn-biru" id="btnBuatGrup">Buat Kelompok</button>
-                                <button type="button" class="btn" id="btnKosongDraft">Kosongkan</button>
-                            </div>
-
-                            {{-- Daftar kelompok sementara disembunyikan (anggota tetap tampil di Peserta Terpilih lewat tag kelompok).
-                                 Elemen dipertahankan agar buat-rapat.js tidak error. --}}
-                            <div class="f" hidden>
-                                <div class="daftar-grup" id="daftarGrup"></div>
+                                <div class="peserta-chip" id="chipPeserta"></div>
                             </div>
                         </div>
-                    </div>
 
-                    <div class="peserta-terpilih">
-                        <div class="peserta-kepala">
-                            {{-- Judul disembunyikan secara visual; tetap ada untuk pembaca layar dan JS --}}
-                            <div class="peserta-judul sembunyi-visual" id="judulPeserta">Peserta Terpilih (0 orang)</div>
-                            <button type="button" class="btn-hapus-semua" id="btnHapusSemua" hidden>
-                                <svg class="i"><use href="#i-x"/></svg> Hapus Semua
-                            </button>
+                        {{-- Aksi: menyatu dengan panel Peserta Rapat --}}
+                        <div class="aksi-bar">
+                            <button type="reset" class="btn"><svg class="i"><use href="#i-ulang"/></svg> Reset</button>
+                            <span class="spasi"></span>
+                            <button type="submit" name="aksi" value="draft" class="btn"><svg class="i"><use href="#i-simpan"/></svg> Simpan Draft</button>
+                            <button type="submit" name="aksi" value="kirim" class="btn btn-hijau btn-kirim"><svg class="i"><use href="#i-wa"/></svg> Kirim Undangan (WA)</button>
                         </div>
-                        <div class="cari-terpilih" id="kotakCariTerpilih" hidden>
-                            <svg class="i"><use href="#i-cari"/></svg>
-                            <input type="search" id="cariTerpilih" placeholder="Cari di peserta terpilih (nama atau nomor WA)..." autocomplete="off">
-                            <span class="cari-terpilih-info" id="infoCariTerpilih" aria-live="polite"></span>
-                        </div>
-                        <div class="peserta-chip" id="chipPeserta"></div>
+                    </section>
+                </div>
+
+            </form>
+
+            {{-- ================= STATUS PENGIRIMAN WA (hanya setelah undangan dikirim) ================= --}}
+            @if ($rapatBaru)
+            <section class="panel panel-plain" id="panelStatusWa">
+                <div class="kepala-plain">
+                    <h3>
+                        <svg class="i"><use href="#i-wa"/></svg>
+                        Status Pengiriman Undangan <small>(WhatsApp)</small>
+                    </h3>
+                    <div class="aksi-status">
+                        {{-- Rapat yang baru dikirim; id dipertahankan agar JS tetap bekerja --}}
+                        <input type="hidden" id="pilihRapatWa" value="{{ $rapatBaru->getKey() }}">
+                        <span class="bantu-inline">
+                            {{ $rapatBaru->nama_rapat }} — {{ \Carbon\Carbon::parse($rapatBaru->tanggal)->format('d/m/Y') }}
+                        </span>
+                        <select id="filterStatusWa" aria-label="Filter status">
+                            <option value="">Semua status</option>
+                            <option value="pending">Pending</option>
+                            <option value="terkirim">Terkirim</option>
+                            <option value="gagal">Gagal</option>
+                        </select>
+                        <button type="button" class="btn btn-biru" id="btnUlangSemua" hidden>
+                            <svg class="i"><use href="#i-ulang"/></svg> Kirim Ulang yang Gagal
+                        </button>
                     </div>
                 </div>
 
-                {{-- Aksi: menyatu dengan panel Peserta Rapat --}}
-                <div class="aksi-bar">
-                    <button type="reset" class="btn"><svg class="i"><use href="#i-ulang"/></svg> Reset</button>
-                    <span class="spasi"></span>
-                    <button type="submit" name="aksi" value="draft" class="btn"><svg class="i"><use href="#i-simpan"/></svg> Simpan Draft</button>
-                    <button type="submit" name="aksi" value="kirim" class="btn btn-hijau btn-kirim"><svg class="i"><use href="#i-wa"/></svg> Kirim Undangan (WA)</button>
+                <div class="status-isi">
+                    <div class="ringkas-wa">
+                        <span class="status-wa">Total <b id="wa-total">0</b></span>
+                        <span class="status-wa terkirim">Terkirim <b id="wa-terkirim">0</b></span>
+                        <span class="status-wa pending">Pending <b id="wa-pending">0</b></span>
+                        <span class="status-wa gagal">Gagal <b id="wa-gagal">0</b></span>
+                    </div>
+
+                    <div class="tabel-scroll">
+                        <table class="tabel-polos tabel-kel">
+                            <thead>
+                                <tr>
+                                    <th style="width:56px">No</th><th>Nama</th><th>Nomor WA</th>
+                                    <th class="c">Status</th><th>Waktu Kirim</th><th>Keterangan</th><th class="c">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyStatusWa">
+                                <tr><td colspan="7" class="kosong">Memuat status pengiriman…</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </section>
-        </div>
+            @endif
 
-    </form>
+        </div>{{-- /.kunci-isi --}}
 
-    {{-- ================= STATUS PENGIRIMAN WA (hanya setelah undangan dikirim) ================= --}}
-    @if ($rapatBaru)
-    <section class="panel panel-plain" id="panelStatusWa">
-        <div class="kepala-plain">
-            <h3>
-                <svg class="i"><use href="#i-wa"/></svg>
-                Status Pengiriman Undangan <small>(WhatsApp)</small>
-            </h3>
-            <div class="aksi-status">
-                {{-- Rapat yang baru dikirim; id dipertahankan agar JS tetap bekerja --}}
-                <input type="hidden" id="pilihRapatWa" value="{{ $rapatBaru->getKey() }}">
-                <span class="bantu-inline">
-                    {{ $rapatBaru->nama_rapat }} — {{ \Carbon\Carbon::parse($rapatBaru->tanggal)->format('d/m/Y') }}
-                </span>
-                <select id="filterStatusWa" aria-label="Filter status">
-                    <option value="">Semua status</option>
-                    <option value="pending">Pending</option>
-                    <option value="terkirim">Terkirim</option>
-                    <option value="gagal">Gagal</option>
-                </select>
-                <button type="button" class="btn btn-biru" id="btnUlangSemua" hidden>
-                    <svg class="i"><use href="#i-ulang"/></svg> Kirim Ulang yang Gagal
-                </button>
+        {{-- ================= PERINGATAN: HARUS MENYELESAIKAN RAPAT TERDAHULU ================= --}}
+        @if ($terkunci)
+            <div class="kunci-overlay" role="alertdialog" aria-labelledby="kunciJudul" aria-describedby="kunciDesk">
+                <div class="kunci-kartu">
+                    <div class="kunci-ikon" aria-hidden="true">!</div>
+                    <h2 id="kunciJudul">Selesaikan Rapat yang Terdahulu</h2>
+                    <p id="kunciDesk">
+                        Anda memiliki {{ $rapatTertunggak->count() }} rapat yang waktunya sudah lewat tetapi belum diselesaikan.
+                        Selesaikan rapat tersebut terlebih dahulu untuk dapat membuat rapat baru.
+                    </p>
+
+                    <ul class="kunci-daftar">
+                        @foreach ($rapatTertunggak as $r)
+                            <li>
+                                <div>
+                                    <b>{{ $r->nama_rapat }}</b>
+                                    <small>
+                                        {{ \Carbon\Carbon::parse($r->tanggal)->format('d/m/Y') }},
+                                        {{ substr((string) $r->waktu, 0, 5) }}{{ $r->waktu_selesai ? '–' . substr((string) $r->waktu_selesai, 0, 5) : '' }}
+                                    </small>
+                                </div>
+                                <form method="POST" action="{{ route('rapat.selesai', $r->getKey()) }}">
+                                    @csrf
+                                    <button type="submit" class="btn btn-hijau">Selesaikan</button>
+                                </form>
+                            </li>
+                        @endforeach
+                    </ul>
+
+                    <a href="{{ route('rapat.saya') }}" class="btn btn-biru">Buka Rapat Saya</a>
+                </div>
             </div>
-        </div>
-
-        <div class="status-isi">
-            <div class="ringkas-wa">
-                <span class="status-wa">Total <b id="wa-total">0</b></span>
-                <span class="status-wa terkirim">Terkirim <b id="wa-terkirim">0</b></span>
-                <span class="status-wa pending">Pending <b id="wa-pending">0</b></span>
-                <span class="status-wa gagal">Gagal <b id="wa-gagal">0</b></span>
-            </div>
-
-            <div class="tabel-scroll">
-                <table class="tabel-polos tabel-kel">
-                    <thead>
-                        <tr>
-                            <th style="width:56px">No</th><th>Nama</th><th>Nomor WA</th>
-                            <th class="c">Status</th><th>Waktu Kirim</th><th>Keterangan</th><th class="c">Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tbodyStatusWa">
-                        <tr><td colspan="7" class="kosong">Memuat status pengiriman…</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </section>
-    @endif
+        @endif
+    </div>{{-- /.kunci-area --}}
 
     <div id="toast" class="toast" role="status" hidden></div>
 </div>

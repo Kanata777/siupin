@@ -173,7 +173,8 @@ class StatusWaController extends Controller
     {
         $lama = trim((string) $u->nomor_wa);
 
-        $nomorPegawai = Pegawai::where('nama_lengkap', trim((string) $u->nama))
+        $nomorPegawai = Pegawai::where('aktif', 1)
+            ->where('nama_lengkap', trim((string) $u->nama))
             ->whereNotNull('nomor_wa')->where('nomor_wa', '!=', '')
             ->pluck('nomor_wa')->map(fn($n) => trim($n))->unique()->values();
 

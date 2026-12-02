@@ -715,33 +715,12 @@ class JadwalRapatController extends Controller
     }
 
     /**
-     * Ekspresi SQL yang mengubah nilai kolom status + tanggal/jam menjadi:
-     * mendatang | berlangsung | selesai | terlewat | tertunda | draft | dibatalkan | lainnya
+     * Ekspresi SQL status (mendatang | berlangsung | selesai | terlewat | tertunda | draft | dibatalkan | lainnya).
+     * Satu sumber kebenaran: Rapat::ekspresiStatus(), sama dengan yang dipakai aturan kunci rapat tertunggak.
      */
     private function ekspresiStatus(bool $punyaSelesai): string
     {
-        $hari  = now()->toDateString();   // aman: berasal dari PHP, bukan input pengguna
-        $jam   = now()->format('H:i:s');
-        $akhir = $punyaSelesai
-            ? "COALESCE(rapat.waktu_selesai, ADDTIME(rapat.waktu, '02:00:00'))"
-            : "ADDTIME(rapat.waktu, '02:00:00')";
-
-        return "CASE
-            WHEN LOWER(rapat.status) LIKE '%batal%'  THEN 'dibatalkan'
-            WHEN LOWER(rapat.status) LIKE '%tunda%'  THEN 'tertunda'
-            WHEN LOWER(rapat.status) = 'draft'       THEN 'draft'
-            WHEN LOWER(rapat.status) LIKE '%belum%' OR LOWER(rapat.status) LIKE '%jadwal%' THEN
-                CASE
-                    WHEN rapat.tanggal > '$hari' THEN 'mendatang'
-                    WHEN rapat.tanggal < '$hari' THEN 'terlewat'
-                    WHEN '$jam' < rapat.waktu    THEN 'mendatang'
-                    WHEN '$jam' <= $akhir        THEN 'berlangsung'
-                    ELSE 'terlewat'
-                END
-            WHEN LOWER(rapat.status) LIKE '%laksana%' OR LOWER(rapat.status) LIKE '%selesai%' THEN 'selesai'
-            WHEN LOWER(rapat.status) LIKE '%berlangsung%' THEN 'berlangsung'
-            ELSE 'lainnya'
-        END";
+        return Rapat::ekspresiStatus($punyaSelesai);
     }
 
     private function tanggalValid($nilai): ?string

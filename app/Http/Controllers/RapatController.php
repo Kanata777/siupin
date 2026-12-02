@@ -34,12 +34,14 @@ class RapatController extends Controller
 
         $units = DB::table('unit_pegawai')->orderBy('nama_unit')->pluck('nama_unit');
         if ($units->isEmpty()) {
-            $units = Pegawai::whereNotNull('nama_unit')->distinct()->orderBy('nama_unit')->pluck('nama_unit');
+            // [AKTIF] hanya pegawai aktif
+            $units = Pegawai::where('aktif', 1)->whereNotNull('nama_unit')->distinct()->orderBy('nama_unit')->pluck('nama_unit');
         }
 
         $jabatan = DB::table('jabatan_pegawai')->orderBy('jabatan')->pluck('jabatan');
         if ($jabatan->isEmpty()) {
-            $jabatan = Pegawai::whereNotNull('jabatan')->distinct()->orderBy('jabatan')->pluck('jabatan');
+            // [AKTIF] hanya pegawai aktif
+            $jabatan = Pegawai::where('aktif', 1)->whereNotNull('jabatan')->distinct()->orderBy('jabatan')->pluck('jabatan');
         }
 
         $kelompok = KelompokRapat::ringkasan();
@@ -54,6 +56,11 @@ class RapatController extends Controller
             $rapatBaru = Rapat::terlihat()->where($pk, $idRapat)->first([$pk, 'nama_rapat', 'tanggal', 'waktu']);
         }
         $rapatAktif = $rapatBaru ? $rapatBaru->getKey() : null;
+
+        // Rapat milik user yang waktunya sudah lewat tapi belum diselesaikan.
+        // Mencapai batas -> halaman terkunci sampai SEMUA rapat tertunggak diselesaikan
+        // (Super Admin tidak pernah terkunci).
+        [$rapatTertunggak, $terkunci] = Rapat::kunciBuat();
 
         $konfig = [
             'urlPegawai'  => route('rapat.pegawai'),
@@ -85,13 +92,24 @@ class RapatController extends Controller
             'konfig',
             'punya',
             'rapatBaru',
-            'rapatAktif'
+            'rapatAktif',
+            'rapatTertunggak',
+            'terkunci'
         ));
     }
 
     /** Simpan ke tabel `rapat` (+ antrekan pengiriman WA bila aksi = kirim) */
     public function store(Request $request)
     {
+        // Penjaga di server: blur di browser bisa dilewati lewat inspect element / request manual.
+        // Berlaku untuk Simpan Draft maupun Kirim Undangan.
+        [, $terkunci] = Rapat::kunciBuat();
+        if ($terkunci) {
+            return redirect()->route('rapat.create')->withErrors([
+                'rapat' => 'Selesaikan semua rapat yang terdahulu sebelum membuat rapat baru.',
+            ]);
+        }
+
         // peserta dikirim sebagai JSON (hidden input) dari halaman
         $request->merge(['peserta' => json_decode((string) $request->input('peserta_json'), true) ?: []]);
 
@@ -321,7 +339,9 @@ class RapatController extends Controller
     {
         $lama = trim((string) $u->nomor_wa);
 
-        $nomorPegawai = Pegawai::where('nama_lengkap', trim((string) $u->nama))
+        // [AKTIF] hanya pegawai aktif, supaya nomor lama dari baris nonaktif tidak ikut terhitung
+        $nomorPegawai = Pegawai::where('aktif', 1)
+            ->where('nama_lengkap', trim((string) $u->nama))
             ->whereNotNull('nomor_wa')->where('nomor_wa', '!=', '')
             ->pluck('nomor_wa')->map(fn($n) => trim($n))->unique()->values();
 
@@ -398,10 +418,11 @@ class RapatController extends Controller
         return response()->json(['tempat' => $hasil]);
     }
 
-    /** Pencarian pegawai (hanya yang punya nomor WA): ?q= | ?unit= | ?jabatan= */
+    /** Pencarian pegawai (hanya yang aktif dan punya nomor WA): ?q= | ?unit= | ?jabatan= */
     public function pegawai(Request $request)
     {
-        $query = Pegawai::query()->whereNotNull('nomor_wa')->where('nomor_wa', '!=', '');
+        // [AKTIF] hanya pegawai aktif
+        $query = Pegawai::query()->where('aktif', 1)->whereNotNull('nomor_wa')->where('nomor_wa', '!=', '');
 
         if ($kata = trim((string) $request->query('q'))) {
             // Tiap kata harus cocok di salah satu kolom (nama, NIK, unit, jabatan, panggilan),
@@ -453,7 +474,6 @@ class RapatController extends Controller
         );
     }
 
-    /** Masukkan job kirim WA ke antrean dengan jeda antar pesan (config/wa.php) */
     /** Masukkan job kirim WA ke antrean: jeda acak per pesan + istirahat tiap batch (config/wa.php) */
     private function antrekan($ids, ?string $profil = null): void
     {
