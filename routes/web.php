@@ -21,7 +21,7 @@ use App\Http\Controllers\UserController;
 // Bila salah satunya kosong (mis. di komputer lokal), semua berjalan di satu domain
 // dan absensi berada di path /absen.
 // ----------------------------------------------------------------------
-$hostApp   = trim((string) config('absen.app_host'));
+$hostApp = trim((string) config('absen.app_host'));
 $hostAbsen = trim((string) config('absen.host'));
 $duaDomain = $hostApp !== '' && $hostAbsen !== '';
 
@@ -90,13 +90,15 @@ $ruteApp = function () {
             Route::get('/saya', [JadwalRapatController::class, 'saya'])->name('saya');
 
             // Detail / ubah / aksi: controller hanya mengizinkan rapat milik user (Super Admin: semua)
+            // Detail / ubah / aksi: controller hanya mengizinkan rapat milik user (Super Admin: semua)
             Route::get('/{id}', [JadwalRapatController::class, 'show'])->whereNumber('id')->name('show');
             Route::put('/{id}', [JadwalRapatController::class, 'update'])->whereNumber('id')->name('update');
             Route::post('/{id}/batal', [JadwalRapatController::class, 'batal'])->whereNumber('id')->name('batal');
+            Route::post('/{id}/batal-wa', [JadwalRapatController::class, 'kirimBatalWa'])->whereNumber('id')
+                ->middleware('throttle:200,1')->name('batal-wa');
             Route::post('/{id}/selesai', [JadwalRapatController::class, 'selesai'])->whereNumber('id')->name('selesai');
             Route::post('/{id}/aktifkan', [JadwalRapatController::class, 'aktifkan'])->whereNumber('id')->name('aktifkan');
             Route::get('/{id}/salin', [JadwalRapatController::class, 'salin'])->whereNumber('id')->name('salin');
-
             // Status pengiriman undangan WA (per rapat, dipakai halaman Buat Rapat)
             Route::get('/{id}/status-wa', [RapatController::class, 'statusWa'])->whereNumber('id')->name('status-wa');
             Route::post('/{id}/kirim-ulang', [RapatController::class, 'kirimUlang'])->whereNumber('id')->name('kirim-ulang');

@@ -5,6 +5,7 @@
 namespace App\Jobs;
 
 use App\Models\RapatUndangan;
+use App\Services\AbsensiService;
 use App\Services\WhatsAppService;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
@@ -151,6 +152,22 @@ class KirimPembaruanRapatWa implements ShouldQueue
             foreach ($ubah as $b) {
                 $baris[] = '_' . $b . '_';
             }
+        }
+
+        // Link scanner absensi SIUPIN (sama dengan pesan undangan awal).
+        // Bila link gagal dibuat, pemberitahuan tetap dikirim tanpa link.
+        try {
+            $linkAbsen = AbsensiService::urlScan();
+        } catch (Throwable $e) {
+            Log::warning('Link absensi gagal dibuat untuk pembaruan (rapat ' . $r->getKey() . '): ' . $e->getMessage());
+            $linkAbsen = null;
+        }
+
+        if ($linkAbsen) {
+            $baris[] = '';
+            $baris[] = '*Absensi kehadiran (SIUPIN):*';
+            $baris[] = 'Saat rapat berlangsung, scan QR code yang ditampilkan di lokasi rapat melalui:';
+            $baris[] = $linkAbsen;
         }
 
         $baris[] = '';

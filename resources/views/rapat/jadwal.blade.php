@@ -16,6 +16,16 @@
         #eHapusSemua { background:#fff; color:#c62828; border:1px solid #c62828; border-radius:6px; padding:2px 10px; cursor:pointer; font-size:.85rem; }
         #eHapusSemua:hover { background:#fdecec; }
         #eHapusSemua[hidden], #eHapusUnit[hidden] { display:none; }
+
+        /* Dialog Batalkan Rapat */
+        #dlgBatal [hidden] { display:none !important; }
+        #dlgBatal .btn-merah { background:#c62828; border-color:#c62828; color:#fff; }
+        #dlgBatal .btn-merah:hover { filter:brightness(.92); }
+        #dlgBatal .btn-merah[disabled] { opacity:.6; cursor:not-allowed; }
+        #dlgBatal textarea { width:100%; }
+        #dlgBatal .info-batal { background:#fff4f4; border:1px solid #f1b9b9; border-radius:6px; padding:8px 10px; font-size:.9rem; margin:10px 0; }
+        #dlgBatal progress { width:100%; height:14px; margin:8px 0; }
+        #dlgBatal .ringkas-gagal { max-height:120px; overflow:auto; font-size:.85rem; color:#c62828; margin:6px 0 0; padding-left:18px; }
     </style>
 @endpush
 
@@ -165,13 +175,17 @@
                                     <span class="ikon-btn mati" title="Rapat dengan status ini tidak dapat diedit"><svg class="i"><use href="#i-pensil"/></svg><span>Edit</span></span>
                                 @endif
 
-                                {{-- Batalkan rapat --}}
+                                {{-- Batalkan rapat (membuka dialog alasan + opsi kirim WA) --}}
                                 @if ($bolehBatal)
-                                    <form method="POST" action="{{ route('rapat.batal', $r->id_rapat) }}" class="satu"
-                                          onsubmit="return confirm('Batalkan rapat ini? Peserta tidak akan menerima undangan lagi.')">
-                                        @csrf
-                                        <button type="submit" class="ikon-btn merah" title="Batalkan rapat" aria-label="Batalkan rapat"><svg class="i"><use href="#i-x"/></svg><span>Batalkan</span></button>
-                                    </form>
+                                    <button type="button" class="ikon-btn merah"
+                                            data-batal="{{ route('rapat.batal', $r->id_rapat) }}"
+                                            data-nama="{{ $r->nama_rapat }}"
+                                            data-jadwal="{{ $r->tanggal->translatedFormat('d M Y') }}, {{ $mulai }} WIB"
+                                            data-jumlah="{{ $r->jumlah_tampil }}"
+                                            data-draft="{{ $st === 'draft' ? 1 : 0 }}"
+                                            title="Batalkan rapat" aria-label="Batalkan rapat">
+                                        <svg class="i"><use href="#i-x"/></svg><span>Batalkan</span>
+                                    </button>
                                 @else
                                     <span class="ikon-btn mati" title="Rapat sudah selesai atau dibatalkan"><svg class="i"><use href="#i-x"/></svg><span>Batalkan</span></span>
                                 @endif
@@ -359,6 +373,52 @@
             </div>
         </form>
     </dialog>
+
+    {{-- ===== Dialog batalkan ===== --}}
+    <dialog id="dlgBatal" class="dialog">
+        <form id="formBatal" method="POST" action="">
+            @csrf
+            <div class="dialog-kepala">
+                <b>Batalkan Rapat</b>
+                <button type="button" class="dialog-tutup" id="bTutupX" data-tutup aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button>
+            </div>
+            <div class="dialog-isi">
+                <div id="bGalat" class="alert gagal" hidden></div>
+
+                <div id="bIsian">
+                    <p>Anda akan membatalkan rapat <b id="bNama"></b>.</p>
+                    <p class="info-batal">
+                        Jadwal: <span id="bJadwal"></span><br>
+                        Peserta: <span id="bJumlah"></span> orang
+                    </p>
+
+                    <label for="bAlasan">Alasan pembatalan (opsional, ikut dikirim ke peserta)</label>
+                    <textarea id="bAlasan" name="alasan_batal" rows="3" maxlength="255"
+                              placeholder="Contoh: Pimpinan berhalangan hadir"></textarea>
+
+                    <div id="bWaBaris">
+                        <label class="cek-baris">
+                            <input type="checkbox" id="bKirimWa" name="kirim_wa" value="1" checked>
+                            <span>Kirim pemberitahuan pembatalan ke semua peserta via WhatsApp</span>
+                        </label>
+                    </div>
+                    <p id="bInfoDraft" class="catatan-edit" hidden>Rapat masih draft, tidak ada pesan WhatsApp yang dikirim.</p>
+                </div>
+
+                <div id="bProgres" hidden>
+                    <p id="bStatusTeks"><b>Rapat dibatalkan.</b></p>
+                    <progress id="bBar" value="0" max="1"></progress>
+                    <p id="bProgresTeks" class="catatan-edit"></p>
+                    <ul id="bGagal" class="ringkas-gagal" hidden></ul>
+                </div>
+            </div>
+            <div class="dialog-kaki">
+                <button type="button" class="btn" id="bKembali" data-tutup>Kembali</button>
+                <button type="submit" class="btn btn-merah" id="bKirim">Ya, Batalkan Rapat</button>
+                <button type="button" class="btn btn-biru" id="bSelesai" hidden>Selesai</button>
+            </div>
+        </form>
+    </dialog>
 @endsection
 
 @push('scripts')
@@ -366,4 +426,5 @@
         window.JADWAL = @json($konfig);
     </script>
     <script src="{{ asset('js/jadwal-rapat.js') }}?v={{ @filemtime(public_path('js/jadwal-rapat.js')) }}"></script>
+    <script src="{{ asset('js/jadwal-batal.js') }}?v={{ @filemtime(public_path('js/jadwal-batal.js')) }}"></script>
 @endpush

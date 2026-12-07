@@ -1,7 +1,5 @@
 <?php
 
-// Simpan sebagai: app/Http/Controllers/JadwalRapatController.php (ganti SELURUH isi file lama)
-
 namespace App\Http\Controllers;
 
 use App\Jobs\KirimPembaruanRapatWa;
@@ -12,9 +10,12 @@ use App\Models\Pegawai;
 use App\Models\Rapat;
 use App\Models\RapatUndangan;
 use App\Models\TempatRapat;
+use App\Services\WhatsAppService;
+use App\Support\TemplatWa;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class JadwalRapatController extends Controller
 {
@@ -434,14 +435,26 @@ class JadwalRapatController extends Controller
     //  AKSI STATUS
     // ======================================================================
 
-    /** Batalkan rapat + catat di rapat_batal_tertunda */
-    public function batal(int $id)
+    /**
+     * Batalkan rapat + catat di rapat_batal_tertunda.
+     * Bila diminta, daftar penerima WA dikembalikan ke browser, yang lalu memanggil
+     * kirimBatalWa() satu per satu (tanpa queue/job).
+     */
+    public function batal(Request $request, int $id)
     {
+        $request->validate(['alasan_batal' => 'nullable|string|max:255']);
+
         $r = $this->satu($id);
 
         if (in_array($r->status_tampil, ['selesai', 'dibatalkan'], true)) {
-            return back()->with('galat', 'Rapat dengan status ini tidak dapat dibatalkan.');
+            $msg = 'Rapat dengan status ini tidak dapat dibatalkan.';
+
+            return $request->expectsJson()
+                ? response()->json(['message' => $msg], 422)
+                : back()->with('galat', $msg);
         }
+
+        $draft = $r->status_tampil === 'draft'; // draft belum pernah mengundang siapa pun
 
         DB::transaction(function () use ($r, $id) {
             Rapat::where('id_rapat', $id)->update(['status' => Rapat::NILAI_BATAL]);
@@ -468,7 +481,74 @@ class JadwalRapatController extends Controller
             }
         });
 
-        return back()->with('sukses', 'Rapat "' . $r->nama_rapat . '" dibatalkan.');
+        $pesan = 'Rapat "' . $r->nama_rapat . '" dibatalkan.';
+
+        // Bukan AJAX: cukup batalkan saja
+        if (!$request->expectsJson()) {
+            return back()->with('sukses', $pesan);
+        }
+
+        $penerima = [];
+        if ($request->boolean('kirim_wa') && !$draft) {
+            $penerima = KelompokRapatDetail::where('id_kelompok', $r->id_kelompok)
+                ->get(['nama_lengkap', 'nomor_wa'])
+                ->filter(fn ($d) => WhatsAppService::normalisasiNomor((string) $d->nomor_wa) !== null)
+                ->unique(fn ($d) => WhatsAppService::normalisasiNomor((string) $d->nomor_wa))
+                ->map(fn ($d) => ['nomor' => trim((string) $d->nomor_wa), 'nama' => trim((string) $d->nama_lengkap)])
+                ->values()->all();
+        }
+
+        session()->flash('sukses', $pesan);
+        [$min, $max] = $this->rentangJeda();
+
+        return response()->json([
+            'pesan'      => $pesan,
+            'penerima'   => $penerima,
+            'jeda'       => [$min, $max],
+            'per_batch'  => max(0, (int) config('wa.per_batch', 0)),
+            'jeda_batch' => max(0, (int) config('wa.jeda_batch', 0)),
+        ]);
+    }
+
+    /** Kirim SATU pesan pembatalan ke satu peserta (dipanggil berulang oleh browser) */
+    public function kirimBatalWa(Request $request, int $id, WhatsAppService $wa)
+    {
+        $data = $request->validate([
+            'nomor'        => 'required|string|max:20',
+            'alasan_batal' => 'nullable|string|max:255',
+        ]);
+
+        $r = $this->satu($id);
+
+        if ($r->status_tampil !== 'dibatalkan') {
+            return response()->json(['ok' => false, 'pesan' => 'Rapat ini tidak berstatus dibatalkan.'], 422);
+        }
+
+        // Nomor harus anggota kelompok rapat ini; nama diambil dari server
+        $anggota = KelompokRapatDetail::where('id_kelompok', $r->id_kelompok)
+            ->whereRaw('TRIM(nomor_wa) = ?', [trim($data['nomor'])])
+            ->first(['nama_lengkap', 'nomor_wa']);
+
+        if (!$anggota) {
+            return response()->json(['ok' => false, 'pesan' => 'Peserta tidak ditemukan di rapat ini.'], 422);
+        }
+
+        $alasan = trim((string) ($data['alasan_batal'] ?? '')) ?: null;
+        $teks   = TemplatWa::rapatDibatalkan($r, trim((string) $anggota->nama_lengkap), $alasan);
+
+        try {
+            $hasil = $wa->kirim((string) $anggota->nomor_wa, $teks);
+        } catch (\Throwable $e) {
+            $hasil = ['ok' => false, 'pesan' => $e->getMessage()];
+        }
+
+        if (!$hasil['ok']) {
+            Log::warning('WA pembatalan rapat gagal', [
+                'id_rapat' => $id, 'nomor' => $anggota->nomor_wa, 'pesan' => $hasil['pesan'],
+            ]);
+        }
+
+        return response()->json(['ok' => (bool) $hasil['ok'], 'pesan' => $hasil['pesan']]);
     }
 
     /** Tandai rapat sudah terlaksana */
@@ -546,6 +626,16 @@ class JadwalRapatController extends Controller
     // ======================================================================
     //  BANTUAN
     // ======================================================================
+
+    /** [min, max] detik jeda antar pesan sesuai profil di config/wa.php */
+    private function rentangJeda(): array
+    {
+        $semua   = (array) config('wa.profil', []);
+        $profil  = (string) config('wa.profil_bawaan', 'normal');
+        [$a, $b] = $semua[$profil] ?? [3, 3];
+
+        return [max(0, min($a, $b)), max($a, $b)];
+    }
 
     /**
      * Jadwal jeda (detik dari sekarang) untuk $jumlah pesan WA: jeda acak antar pesan
