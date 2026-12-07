@@ -27,6 +27,9 @@
 
     $badge = $notulensi->exists ? ($terkunci ? ['hijau', 'Notulensi final'] : ['kuning', 'Draft']) : ['abu', 'Belum diisi'];
     $pct   = $rapat->jumlah_peserta ? round($hadir->count() / $rapat->jumlah_peserta * 100) : null;
+
+    // Rapat yang masih "Belum Terlaksana" dan notulensinya sudah final -> boleh diselesaikan dari sini
+    $bisaSelesaikan = $terkunci && str_contains(strtolower((string) $rapat->status), 'belum');
 @endphp
 
 @if ($errors->any())
@@ -188,6 +191,9 @@
             <a class="btn" href="{{ route('notulensi.cetak', $rapat->id_rapat) }}" target="_blank" rel="noopener">Export PDF</a>
         @endif
         @if ($terkunci)
+            @if ($bisaSelesaikan)
+                <button class="btn btn-hijau" type="submit" form="formSelesai">Selesaikan rapat</button>
+            @endif
             <button class="btn btn-biru" type="submit" form="formBuka">Buka untuk ubah</button>
         @else
             <button class="btn" type="submit" name="aksi" value="draft">Simpan draft</button>
@@ -199,6 +205,10 @@
 
 @if ($terkunci)
     <form id="formBuka" method="post" action="{{ route('notulensi.buka', $rapat->id_rapat) }}">@csrf</form>
+    @if ($bisaSelesaikan)
+        <form id="formSelesai" method="post" action="{{ route('rapat.selesai', $rapat->id_rapat) }}"
+              onsubmit="return confirm('Tandai rapat ini sebagai selesai?')">@csrf</form>
+    @endif
 @endif
 
 @unless ($terkunci)

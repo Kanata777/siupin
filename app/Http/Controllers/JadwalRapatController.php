@@ -6,6 +6,7 @@ use App\Jobs\KirimPembaruanRapatWa;
 use App\Jobs\KirimUndanganWa;
 use App\Models\KelompokRapat;
 use App\Models\KelompokRapatDetail;
+use App\Models\Notulensi;
 use App\Models\Pegawai;
 use App\Models\Rapat;
 use App\Models\RapatUndangan;
@@ -109,7 +110,8 @@ class JadwalRapatController extends Controller
         $query = (clone $dasar)->selectRaw(
             "rapat.*, ($caseSql) AS status_tampil,
              COALESCE(rapat.jumlah_peserta,
-                 (SELECT COUNT(*) FROM kelompok_rapat_detail dd WHERE dd.id_kelompok = rapat.id_kelompok)) AS jumlah_tampil"
+                 (SELECT COUNT(*) FROM kelompok_rapat_detail dd WHERE dd.id_kelompok = rapat.id_kelompok)) AS jumlah_tampil,
+             EXISTS (SELECT 1 FROM notulensi nt WHERE nt.id_rapat = rapat.id_rapat AND nt.status = 'final') AS notulensi_final"
         );
         if ($status !== '') {
             $query->whereRaw("($caseSql) = ?", [$status]);
@@ -286,6 +288,13 @@ class JadwalRapatController extends Controller
 
         if (Rapat::bentrok($tempat->id_tempat, $data['tanggal'], $data['waktu'], $selesai, $id)) {
             return response()->json(['message' => 'Tempat sudah dipakai rapat lain pada tanggal dan jam tersebut.'], 422);
+        }
+
+        // Tanggal/jam yang DIUBAH tidak boleh sudah terlewat (jadwal lama yang tidak diubah tetap boleh)
+        $waktuDiubah = $r->tanggal->toDateString() !== $data['tanggal']
+            || substr((string) $r->waktu, 0, 5) !== $data['waktu'];
+        if ($waktuDiubah && Carbon::parse($data['tanggal'] . ' ' . $data['waktu'])->isPast()) {
+            return response()->json(['message' => 'Tanggal dan jam mulai sudah terlewat. Pilih waktu yang akan datang.'], 422);
         }
 
         // ----- apa saja yang berubah? -----
@@ -551,13 +560,19 @@ class JadwalRapatController extends Controller
         return response()->json(['ok' => (bool) $hasil['ok'], 'pesan' => $hasil['pesan']]);
     }
 
-    /** Tandai rapat sudah terlaksana */
+    /** Tandai rapat sudah terlaksana (wajib punya notulensi final) */
     public function selesai(int $id)
     {
         $r = $this->satu($id);
 
         if (!in_array($r->status_tampil, ['berlangsung', 'terlewat'], true)) {
             return back()->with('galat', 'Hanya rapat yang sedang berlangsung atau terlewat yang bisa ditandai selesai.');
+        }
+
+        $notulensiFinal = Notulensi::where('id_rapat', $id)->where('status', 'final')->exists();
+        if (!$notulensiFinal) {
+            return redirect()->route('notulensi.edit', $id)
+                ->with('galat', 'Isi dan finalisasi notulensi terlebih dahulu sebelum menyelesaikan rapat.');
         }
 
         Rapat::where('id_rapat', $id)->update(['status' => Rapat::NILAI_SELESAI]);

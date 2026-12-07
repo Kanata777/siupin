@@ -9,6 +9,7 @@
    - daftar peserta dikelompokkan per unit; kelompok/peserta BARU tampil paling atas
    - "Hapus semua", "Hapus unit" di tiap kelompok, dan dropdown "Hapus semua pegawai dari unit..."
    - bila >= 2 unit ditambahkan lewat dropdown unit, server membuat kelompok tersendiri tiap unit
+   - tanggal yang sudah lewat tidak bisa dipilih; jam yang sudah lewat (hari ini) memblokir simpan
 */
 (function () {
   'use strict';
@@ -35,7 +36,8 @@
       'background:#eef2f7;font-weight:600;font-size:.82rem;padding:6px 10px;position:sticky;top:0;z-index:1;list-style:none}' +
       '.daftar-edit-peserta .judul-unit .hapus-unit{background:#fff;color:#c62828;border:1px solid #c62828;' +
       'border-radius:6px;padding:1px 8px;font-size:.75rem;cursor:pointer}' +
-      '.daftar-edit-peserta .judul-unit .hapus-unit:hover{background:#fdecec}';
+      '.daftar-edit-peserta .judul-unit .hapus-unit:hover{background:#fdecec}' +
+      '#eSimpan[disabled]{opacity:.55;cursor:not-allowed}';
     document.head.appendChild(st);
   })();
 
@@ -153,6 +155,49 @@
 
   function nilaiSelesai() { return $('#eSelesai') ? $('#eSelesai').value : ''; }
 
+  /* ---------- Cegah memilih tanggal/jam yang sudah terlewat ---------- */
+  var galatWaktuAktif = false;
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function hariIni() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function jamSekarang() {
+    var d = new Date();
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function sudahLewat(tanggal, jam) {
+    if (!tanggal) return false;
+    var h = hariIni();
+    if (tanggal < h) return true;
+    return tanggal === h && !!jam && jam < jamSekarang();
+  }
+
+  /** Atur batas input tanggal/jam, lalu blokir simpan bila waktu yang DIUBAH sudah lewat */
+  function cekWaktuLewat() {
+    var elTgl = $('#eTanggal'), elJam = $('#eWaktu');
+    var tgl = elTgl.value, jam = elJam.value;
+
+    // Tanggal sebelum hari ini tidak bisa dipilih di kalender; jam dibatasi bila tanggal = hari ini
+    elTgl.min = hariIni();
+    if (tgl === hariIni()) elJam.min = jamSekarang(); else elJam.removeAttribute('min');
+
+    // Jadwal asli yang tidak diubah tetap boleh (mis. rapat berstatus "Terlewat" hanya ganti peserta)
+    var berubah = !awalJadwal || tgl !== awalJadwal.tanggal || jam !== awalJadwal.waktu;
+    var lewat = berubah && sudahLewat(tgl, jam);
+
+    if (lewat) {
+      galatWaktuAktif = true;
+      tampilGalat('Tanggal / jam mulai sudah terlewat. Pilih waktu yang akan datang.');
+    } else if (galatWaktuAktif) {
+      galatWaktuAktif = false;
+      tampilGalat('');
+    }
+    elSimpan.disabled = lewat;
+    return lewat;
+  }
+
   function jadwalBerubah() {
     if (!awalJadwal) return false;
     return $('#eTanggal').value !== awalJadwal.tanggal
@@ -170,6 +215,8 @@
   }
 
   function segarkanInfo(catatan) {
+    cekWaktuLewat();
+
     var ditambah = 0, dihapus = 0;
     peserta.forEach(function (p, wa) { if (!awal.has(wa)) ditambah++; });
     awal.forEach(function (wa) { if (!peserta.has(wa)) dihapus++; });
@@ -411,12 +458,15 @@
     elCari.value = '';
     elHasil.hidden = true;
     unitAnggota = new Map();
+    galatWaktuAktif = false;
+    elSimpan.disabled = false;
     aturTombolSimpan(false);
   });
 
   function ubah(id) {
     ambil(urlRapat(id)).then(function (j) {
       if (!j.bisa_ubah) { alert('Rapat dengan status ini tidak dapat diubah.'); return; }
+      galatWaktuAktif = false;
       tampilGalat('');
       $('#eId').value = j.id;
       $('#eNama').value = j.nama_rapat || '';
@@ -442,7 +492,7 @@
       });
       elKirim.checked = true;
       elSimpan.disabled = false;
-      renderPeserta(true);
+      renderPeserta(true);   // juga menjalankan cekWaktuLewat()
 
       dlgEdit.showModal();
       $('#eNama').focus();
@@ -452,6 +502,7 @@
   $('#formEdit').addEventListener('submit', function (e) {
     e.preventDefault();
     tampilGalat('');
+    if (cekWaktuLewat()) return;
 
     if (!peserta.size) {
       tampilGalat('Pilih minimal satu peserta.');

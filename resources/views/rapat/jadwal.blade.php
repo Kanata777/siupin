@@ -17,6 +17,9 @@
         #eHapusSemua:hover { background:#fdecec; }
         #eHapusSemua[hidden], #eHapusUnit[hidden] { display:none; }
 
+        /* Tombol aksi berupa tautan (Selesai -> halaman notulensi) */
+        a.ikon-btn { text-decoration:none; }
+
         /* Dialog Batalkan Rapat */
         #dlgBatal [hidden] { display:none !important; }
         #dlgBatal .btn-merah { background:#c62828; border-color:#c62828; color:#fff; }
@@ -190,13 +193,19 @@
                                     <span class="ikon-btn mati" title="Rapat sudah selesai atau dibatalkan"><svg class="i"><use href="#i-x"/></svg><span>Batalkan</span></span>
                                 @endif
 
-                                {{-- Selesaikan rapat --}}
+                                {{-- Selesaikan rapat (wajib notulensi final) --}}
                                 @if ($bolehSelesai)
-                                    <form method="POST" action="{{ route('rapat.selesai', $r->id_rapat) }}" class="satu"
-                                          onsubmit="return confirm('Tandai rapat ini sebagai selesai?')">
-                                        @csrf
-                                        <button type="submit" class="ikon-btn hijau" title="Selesaikan rapat" aria-label="Selesaikan rapat"><svg class="i"><use href="#i-centang"/></svg><span>Selesai</span></button>
-                                    </form>
+                                    @if ($r->notulensi_final)
+                                        <form method="POST" action="{{ route('rapat.selesai', $r->id_rapat) }}" class="satu"
+                                              onsubmit="return confirm('Tandai rapat ini sebagai selesai?')">
+                                            @csrf
+                                            <button type="submit" class="ikon-btn hijau" title="Selesaikan rapat" aria-label="Selesaikan rapat"><svg class="i"><use href="#i-centang"/></svg><span>Selesai</span></button>
+                                        </form>
+                                    @else
+                                        <a href="{{ route('notulensi.edit', $r->id_rapat) }}" class="ikon-btn hijau"
+                                           title="Isi dan finalisasi notulensi dulu sebelum menyelesaikan rapat"
+                                           aria-label="Isi notulensi sebelum menyelesaikan rapat"><svg class="i"><use href="#i-centang"/></svg><span>Selesai</span></a>
+                                    @endif
                                 @else
                                     <span class="ikon-btn mati" title="Hanya untuk rapat yang sedang berlangsung atau terlewat"><svg class="i"><use href="#i-centang"/></svg><span>Selesai</span></span>
                                 @endif
