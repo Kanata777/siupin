@@ -37,6 +37,12 @@ $ruteAbsen = function () {
         ->whereNumber('id')->where('kode', '[a-f0-9]{16}')->name('absen.form');
     Route::post('/{id}/{kode}', [AbsenPublikController::class, 'simpan'])
         ->whereNumber('id')->where('kode', '[a-f0-9]{16}')->middleware('throttle:20,1')->name('absen.simpan');
+
+    // Foto dokumentasi (khusus pembuat rapat)
+    Route::get('/{id}/{kode}/foto', [AbsenPublikController::class, 'foto'])
+        ->whereNumber('id')->where('kode', '[a-f0-9]{16}')->name('absen.foto');
+    Route::post('/{id}/{kode}/foto', [AbsenPublikController::class, 'simpanFoto'])
+        ->whereNumber('id')->where('kode', '[a-f0-9]{16}')->middleware('throttle:10,1')->name('absen.foto.simpan');
 };
 
 // ----------------------------------------------------------------------

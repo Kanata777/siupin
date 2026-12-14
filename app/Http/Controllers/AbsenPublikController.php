@@ -1,20 +1,26 @@
 <?php
 
-// Simpan sebagai: app/Http/Controllers/AbsenPublikController.php (file baru)
-
 namespace App\Http\Controllers;
 
+use App\Models\Notulensi;
+use App\Models\Pegawai;
 use App\Models\Rapat;
 use App\Services\AbsensiService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Sisi peserta (TANPA login): scan QR rapat -> isi nomor WA -> kehadiran tercatat.
+ * Khusus pembuat rapat: wajib memfoto dokumentasi dulu, baru kehadirannya dicatat.
  * Link absensi hanya valid bila {kode} cocok dengan HMAC id rapat (lihat AbsensiService::kode).
  */
 class AbsenPublikController extends Controller
 {
+    /** Batas waktu (menit) mengunggah foto setelah nomor WA diverifikasi */
+    private const MENIT_FOTO = 15;
+
     /** Halaman scanner kamera: membaca QR absensi lalu membuka link-nya */
     public function scan()
     {
@@ -36,7 +42,6 @@ class AbsenPublikController extends Controller
 
         $rapat   = $this->cari($id, $kode);
         $tutup   = AbsensiService::alasanTutup($rapat);
-        $selesai = $rapat->getAttributes()['waktu_selesai'] ?? null;
         $kedaluwarsa = false;
 
         if (! $tutup && $request->filled('t')) {
@@ -51,7 +56,7 @@ class AbsenPublikController extends Controller
 
         return view('absen.form', [
             'rapat'       => $rapat,
-            'jam'         => substr((string) $rapat->waktu, 0, 5) . ($selesai ? ' – ' . substr((string) $selesai, 0, 5) : ''),
+            'jam'         => $this->jam($rapat),
             'tutup'       => $tutup,
             'perluScan'   => ! $tutup && ! AbsensiService::punyaIzin($id),
             'qrKedaluwarsa' => $kedaluwarsa,
@@ -73,17 +78,149 @@ class AbsenPublikController extends Controller
             ['nomor_wa.required' => 'Nomor WhatsApp wajib diisi.', 'nomor_wa.max' => 'Nomor WhatsApp terlalu panjang.']
         );
 
-        $hasil = AbsensiService::catat($rapat, (string) $request->input('nomor_wa'));
+        $norm = AbsensiService::nomor((string) $request->input('nomor_wa'));
 
+        // Pembuat rapat yang belum hadir: tahan dulu, arahkan ke halaman foto
+        if ($this->pembuatBelumHadir($rapat, $norm)) {
+            session(["absen_foto.$id" => [
+                'norm'   => $norm,
+                'sampai' => now()->addMinutes(self::MENIT_FOTO)->timestamp,
+            ]]);
+
+            return redirect()->route('absen.foto', ['id' => $id, 'kode' => $kode]);
+        }
+
+        $hasil = AbsensiService::catat($rapat, $norm);
+
+        return $this->selesai($id, $kode, $hasil);
+    }
+
+    /** Halaman foto dokumentasi (khusus pembuat rapat) */
+    public function foto(int $id, string $kode)
+    {
+        Carbon::setLocale('id');
+
+        $rapat = $this->cari($id, $kode);
+
+        if (AbsensiService::alasanTutup($rapat) || ! $this->normFoto($id)) {
+            return redirect()->route('absen.form', ['id' => $id, 'kode' => $kode]);
+        }
+
+        return view('absen.foto', ['rapat' => $rapat, 'kode' => $kode, 'jam' => $this->jam($rapat)]);
+    }
+
+    /** Simpan foto ke dokumentasi notulensi (draft), baru catat kehadiran */
+    public function simpanFoto(Request $request, int $id, string $kode)
+    {
+        $rapat = $this->cari($id, $kode);
+        $norm  = $this->normFoto($id);
+
+        if (AbsensiService::alasanTutup($rapat) || ! $norm) {
+            return redirect()->route('absen.form', ['id' => $id, 'kode' => $kode]);
+        }
+
+        // Sudah tercatat (mis. tombol terkirim dua kali): jangan simpan foto lagi
+        if (! $this->pembuatBelumHadir($rapat, $norm)) {
+            return $this->selesai($id, $kode, AbsensiService::catat($rapat, $norm));
+        }
+
+        $request->validate(
+            ['foto' => 'required|image|mimes:jpg,jpeg,png|max:5120'],
+            [
+                'foto.required' => 'Ambil foto dokumentasi terlebih dahulu.',
+                'foto.uploaded' => 'Foto gagal diunggah. Ukurannya mungkin terlalu besar.',
+                'foto.image'    => 'Berkas harus berupa foto.',
+                'foto.mimes'    => 'Foto harus berformat JPG atau PNG.',
+                'foto.max'      => 'Ukuran foto maksimal 5 MB.',
+            ]
+        );
+
+        $file = $request->file('foto');
+        $path = $file->store("notulensi/{$id}/foto", 'public');
+
+        try {
+            if (! $path) {
+                throw new \RuntimeException('Foto tidak bisa disimpan ke disk.');
+            }
+
+            $hasil = DB::transaction(function () use ($rapat, $norm, $file, $path) {
+                // Notulensi yang sudah ada tidak diubah statusnya; yang belum ada dibuat sebagai draft
+                $notulensi = Notulensi::firstOrCreate(['id_rapat' => $rapat->id_rapat], ['status' => 'draft']);
+
+                $notulensi->berkas()->create([
+                    'jenis'     => 'foto',
+                    'nama_asli' => 'dokumentasi-' . now()->format('Ymd-His') . '.' . $file->extension(),
+                    'path'      => $path,
+                    'ukuran'    => $file->getSize(),
+                    'mime'      => $file->getMimeType(),
+                ]);
+
+                $hasil = AbsensiService::catat($rapat, $norm);
+                if ($hasil['status'] !== 'ok') {
+                    throw new \RuntimeException('Absensi gagal: ' . $hasil['status']);
+                }
+
+                return $hasil;
+            });
+        } catch (\Throwable $e) {
+            report($e);
+            if ($path) {
+                Storage::disk('public')->delete($path);
+            }
+
+            return back()->withErrors(['foto' => 'Foto dan kehadiran belum tersimpan. Silakan coba lagi.']);
+        }
+
+        return $this->selesai($id, $kode, $hasil);
+    }
+
+    // ------------------------------------------------------------------
+
+    private function selesai(int $id, string $kode, array $hasil)
+    {
         // satu kali scan = satu kali absen; untuk orang berikutnya QR harus di-scan lagi
         if (in_array($hasil['status'] ?? '', ['ok', 'sudah'], true)) {
             AbsensiService::cabutIzin($id);
+            session()->forget("absen_foto.$id");
         }
 
         return redirect()->route('absen.form', ['id' => $id, 'kode' => $kode])->with('hasil', $hasil);
     }
 
-    // ------------------------------------------------------------------
+    /** Nomor yang sedang diminta foto, atau null bila tidak ada / kedaluwarsa */
+    private function normFoto(int $id): ?string
+    {
+        $data = session("absen_foto.$id");
+
+        return $data && $data['sampai'] > time() ? $data['norm'] : null;
+    }
+
+    /**
+     * Benar bila nomor ini milik pembuat rapat, diundang, dan belum tercatat hadir.
+     * Pembuat rapat: rapat.user_id -> users.username (NIK) -> pegawai.nik -> pegawai.nomor_wa
+     */
+    private function pembuatBelumHadir(Rapat $rapat, string $norm): bool
+    {
+        $nik = $rapat->user?->username;
+
+        if (! $nik || $norm === '') {
+            return false;
+        }
+
+        $pegawai = Pegawai::where('nik', $nik)->first();
+
+        return $pegawai
+            && AbsensiService::nomor($pegawai->nomor_wa) === $norm
+            && AbsensiService::undangan($rapat)->contains('norm', $norm)
+            && ! AbsensiService::kehadiran($rapat)->contains(fn ($x) => AbsensiService::nomor($x->nomor_wa) === $norm);
+    }
+
+    private function jam(Rapat $rapat): string
+    {
+        $selesai = $rapat->getAttributes()['waktu_selesai'] ?? null;
+
+        return substr((string) $rapat->waktu, 0, 5) . ($selesai ? ' – ' . substr((string) $selesai, 0, 5) : '');
+    }
 
     private function cari(int $id, string $kode): Rapat
     {

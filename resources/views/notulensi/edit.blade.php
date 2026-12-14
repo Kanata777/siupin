@@ -5,6 +5,11 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/notulensi.css') }}?v={{ @filemtime(public_path('css/notulensi.css')) }}">
+    <style>
+        .nt-label-baris { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px; }
+        .nt-tempel { padding:3px 10px; border:1px solid #d3dcea; border-radius:6px; background:#fff; font:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+        .nt-tempel:hover { background:#f1f5fb; }
+    </style>
 @endpush
 
 @section('content')
@@ -16,6 +21,10 @@
     $foto     = $notulensi->berkas->where('jenis', 'foto');
     $lampiran = $notulensi->berkas->where('jenis', 'lampiran');
     $metode   = ucfirst(str_replace('_', ' ', $rapat->metode));
+
+    // Isi lama dari tiga kolom digabung agar tidak hilang
+    $isiAgenda = old('agenda', collect([$notulensi->agenda, $notulensi->pembahasan, $notulensi->keputusan])
+        ->filter()->implode("\n\n"));
 
     $baris = old('tl', $notulensi->tindakLanjut->map(fn ($t) => [
         'uraian' => $t->uraian, 'pic' => $t->pic,
@@ -63,17 +72,22 @@
         <div>
             {{-- Notulensi --}}
             <div class="kartu" data-pane="notulen" @if ($tabAwal !== 'notulen') hidden @endif>
-                @foreach ([
-                    'agenda'     => ['Agenda rapat', 'Satu agenda per baris.'],
-                    'pembahasan' => ['Jalannya pembahasan', 'Tuliskan pokok bahasan dan masukan peserta.'],
-                    'keputusan'  => ['Hasil / keputusan rapat', 'Satu keputusan per baris.'],
-                ] as $nama => [$label, $bantu])
-                    <div class="nt-field {{ $errors->has($nama) ? 'salah' : '' }}">
-                        <label for="{{ $nama }}">{{ $label }} <span class="nt-wajib" title="Wajib saat finalisasi">*</span></label>
-                        <textarea id="{{ $nama }}" name="{{ $nama }}" rows="4" @disabled($terkunci)>{{ old($nama, $notulensi->$nama) }}</textarea>
-                        @error($nama) <p class="nt-err">{{ $message }}</p> @else <p class="nt-bantu">{{ $bantu }}</p> @enderror
+                <div class="nt-field {{ $errors->has('agenda') ? 'salah' : '' }}">
+                    <div class="nt-label-baris">
+                        <label for="agenda">Agenda rapat <span class="nt-wajib" title="Wajib saat finalisasi">*</span></label>
+                        @unless ($terkunci)
+                            <button type="button" class="nt-tempel" id="btnTempel">Tempel</button>
+                        @endunless
                     </div>
-                @endforeach
+                    <textarea id="agenda" name="agenda" rows="16" @disabled($terkunci)>{{ $isiAgenda }}</textarea>
+                    <input type="hidden" name="pembahasan" value="" @disabled($terkunci)>
+                    <input type="hidden" name="keputusan" value="" @disabled($terkunci)>
+                    @error('agenda')
+                        <p class="nt-err">{{ $message }}</p>
+                    @else
+                        <p class="nt-bantu" id="infoTempel" aria-live="polite">Salin teks dari Word, lalu klik Tempel atau tekan Ctrl+V.</p>
+                    @enderror
+                </div>
 
                 <h3 class="nt-sub">Rencana tindak lanjut</h3>
                 <div class="nt-tl">
@@ -227,6 +241,38 @@
         t.addEventListener('click', function () {
             tabs.forEach(function (x) { x.setAttribute('aria-selected', x === t ? 'true' : 'false'); });
             panes.forEach(function (p) { p.hidden = p.dataset.pane !== t.dataset.tab; });
+        });
+    });
+
+    // Tempel teks dari Word
+    var tombol = document.getElementById('btnTempel');
+    var kolom = document.getElementById('agenda');
+    var info = document.getElementById('infoTempel');
+
+    function beritahu(teks) { if (info) info.textContent = teks; }
+
+    // Rapikan sisa format Word: spasi khusus, simbol bullet, baris kosong berlebih
+    function rapikan(teks) {
+        return teks.replace(/\r\n?/g, '\n')
+            .replace(/\u00a0/g, ' ')
+            .replace(/^[ \t]*[•·▪◦\uf0b7\uf0a7][ \t]*/gm, '- ')
+            .replace(/\t+/g, ' ')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+    }
+
+    if (tombol) tombol.addEventListener('click', function () {
+        kolom.focus();
+        if (!navigator.clipboard || !navigator.clipboard.readText) {
+            beritahu('Browser tidak mengizinkan tombol Tempel. Tekan Ctrl+V di dalam kolom.');
+            return;
+        }
+        navigator.clipboard.readText().then(function (teks) {
+            if (!teks) { beritahu('Belum ada teks yang disalin.'); return; }
+            kolom.setRangeText(rapikan(teks), kolom.selectionStart, kolom.selectionEnd, 'end');
+            beritahu('Teks sudah ditempel.');
+        }).catch(function () {
+            beritahu('Akses clipboard ditolak. Tekan Ctrl+V di dalam kolom.');
         });
     });
 
