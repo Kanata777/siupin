@@ -2,13 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Pegawai;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 /**
  * Kelola akun login (khusus Super Admin, dijaga middleware super_admin di route).
- * User baru otomatis berperan "user" (default kolom role), tidak bisa diatur dari form.
+ * User baru hanya bisa dibuat dari data pegawai. Username dan kata sandi = NIK.
  */
 class UserController extends Controller
 {
@@ -24,36 +26,58 @@ class UserController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('pengguna.index', compact('pengguna'));
+        // Pegawai aktif yang belum punya akun
+        $pegawai = Pegawai::where('aktif', 1)
+            ->whereNotIn('nik', User::whereNotNull('username')->pluck('username'))
+            ->orderBy('nama_lengkap')
+            ->get(['nik', 'nama_lengkap', 'jabatan', 'nama_unit']);
+
+        return view('pengguna.index', compact('pengguna', 'pegawai'));
     }
 
     public function store(Request $request)
     {
-        $request->merge(['username' => Str::lower(trim((string) $request->input('username')))]);
-
-        $data = $request->validate([
-            'name'     => 'required|string|max:100',
-            'username' => ['required', 'string', 'min:3', 'max:50', 'regex:/^[a-z0-9._-]+$/', 'unique:users,username'],
-            'password' => 'required|string|min:8|confirmed',
+        $request->validate([
+            'nik' => [
+                'bail', 'required', 'string', 'max:50',
+                Rule::exists(Pegawai::class, 'nik')->where('aktif', 1),
+                Rule::unique(User::class, 'username'),
+            ],
         ], [
-            'name.required'      => 'Nama wajib diisi.',
-            'username.required'  => 'Username wajib diisi.',
-            'username.min'       => 'Username minimal 3 karakter.',
-            'username.regex'     => 'Username hanya boleh huruf kecil, angka, titik, garis bawah, dan strip.',
-            'username.unique'    => 'Username sudah dipakai.',
-            'password.required'  => 'Kata sandi wajib diisi.',
-            'password.min'       => 'Kata sandi minimal 8 karakter.',
-            'password.confirmed' => 'Konfirmasi kata sandi tidak sama.',
+            'nik.required' => 'Pilih pegawai terlebih dahulu.',
+            'nik.exists'   => 'Pegawai tidak ditemukan atau sudah nonaktif.',
+            'nik.unique'   => 'Pegawai ini sudah menjadi user.',
         ]);
 
-        // Kata sandi di-hash otomatis oleh cast 'hashed' di model User
-        User::create([
-            'name'     => trim($data['name']),
-            'username' => $data['username'],
-            'password' => $data['password'],
-        ]);
+        // Nama diambil dari database, bukan dari form, agar tidak bisa dimanipulasi
+        $pegawai = Pegawai::where('nik', $request->input('nik'))->firstOrFail();
+
+        $user = new User();
+        $user->name = $pegawai->nama_lengkap;
+        $user->username = $pegawai->nik;
+        $user->password = $pegawai->nik; // di-hash oleh cast 'hashed'
+        $user->save();
 
         return redirect()->route('pengguna.index')
-            ->with('sukses', 'User "' . $data['username'] . '" berhasil ditambahkan.');
+            ->with('sukses', $user->name . ' berhasil ditambahkan. Username dan kata sandi: NIK.');
+    }
+
+    public function destroy(Request $request, User $user)
+    {
+        // Akun sendiri dan Super Admin tidak boleh dihapus
+        if ($user->isSuperAdmin() || $user->is($request->user())) {
+            return back()->with('gagal_hapus', 'Akun ini tidak boleh dihapus.');
+        }
+
+        try {
+            $user->delete();
+        } catch (QueryException $e) {
+            report($e);
+
+            return back()->with('gagal_hapus', 'User tidak bisa dihapus karena masih terhubung dengan data lain, misalnya rapat.');
+        }
+
+        return redirect()->route('pengguna.index')
+            ->with('sukses', 'User "' . $user->name . '" berhasil dihapus.');
     }
 }

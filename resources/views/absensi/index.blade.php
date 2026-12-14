@@ -2,7 +2,7 @@
 @extends('layouts.app')
 
 @section('title', 'Daftar Hadir')
-@section('subtitle', 'Pilih rapat untuk menampilkan QR absensi dan melihat peserta yang sudah hadir.')
+@section('subtitle', 'Pilih rapat untuk menampilkan melihat peserta yang sudah hadir.')
 
 @push('styles')
     <style>
@@ -50,7 +50,7 @@
                         <td>{{ $r->tempat_rapat }}</td>
                         <td class="c">{{ $r->jml_hadir }} / {{ $r->jml_undangan }}</td>
                         <td class="c">
-                            <a href="{{ route('hadir.show', $r->id_rapat) }}" class="abs-btn utama">Daftar Hadir &amp; QR</a>
+                            <a href="{{ route('hadir.show', $r->id_rapat) }}" class="abs-btn utama">Daftar Hadir</a>
                         </td>
                     </tr>
                 @empty

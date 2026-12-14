@@ -11,8 +11,10 @@ use App\Http\Controllers\LaporanController;
 use App\Http\Controllers\TempatRapatController;
 use App\Http\Controllers\StatusWaController;
 use App\Http\Controllers\AbsensiController;
+use App\Http\Controllers\QrAbsensiController;
 use App\Http\Controllers\AbsenPublikController;
 use App\Http\Controllers\UserController;
+use App\Http\Middleware\CekAkunPegawai;
 
 // ----------------------------------------------------------------------
 // Dua domain dalam satu project (lihat config/absen.php):
@@ -53,6 +55,7 @@ $ruteApp = function () {
 
     // ----------------------------------------------------------------------
     // Seluruh halaman SIUPIN wajib login.
+    // CekAkunPegawai: tolak login pegawai yang sudah nonaktif.
     //
     // Pembagian akses:
     //   - User biasa  : Dashboard, Buat Rapat, Rapat Saya, Daftar Hadir, Notulensi, Status WA
@@ -62,7 +65,7 @@ $ruteApp = function () {
     //   - Super Admin : semua di atas (melihat semua data) + Jadwal Rapat, Tempat Rapat,
     //                   Kelompok Rapat (kelola), Tambah User, dan laporan data master.
     // ----------------------------------------------------------------------
-    Route::middleware('auth')->group(function () {
+    Route::middleware(['auth', CekAkunPegawai::class])->group(function () {
 
         Route::redirect('/', '/dashboard');
 
@@ -90,7 +93,6 @@ $ruteApp = function () {
             Route::get('/saya', [JadwalRapatController::class, 'saya'])->name('saya');
 
             // Detail / ubah / aksi: controller hanya mengizinkan rapat milik user (Super Admin: semua)
-            // Detail / ubah / aksi: controller hanya mengizinkan rapat milik user (Super Admin: semua)
             Route::get('/{id}', [JadwalRapatController::class, 'show'])->whereNumber('id')->name('show');
             Route::put('/{id}', [JadwalRapatController::class, 'update'])->whereNumber('id')->name('update');
             Route::post('/{id}/batal', [JadwalRapatController::class, 'batal'])->whereNumber('id')->name('batal');
@@ -113,6 +115,9 @@ $ruteApp = function () {
             Route::post('/{id}/buka', [NotulensiController::class, 'buka'])->whereNumber('id')->name('buka');
             Route::get('/{id}/cetak', [NotulensiController::class, 'cetak'])->whereNumber('id')->name('cetak');
         });
+
+        // QR Absensi: halaman tersendiri di sidebar
+        Route::get('/qr-absensi/{id?}', [QrAbsensiController::class, 'index'])->whereNumber('id')->name('qr.index');
 
         // Daftar Hadir: QR absensi + peserta yang sudah/belum hadir (rapat milik user; Super Admin: semua)
         Route::prefix('daftar-hadir')->name('hadir.')->group(function () {
@@ -163,6 +168,7 @@ $ruteApp = function () {
             // Tambah user (akun login untuk dashboard user)
             Route::get('/pengguna', [UserController::class, 'index'])->name('pengguna.index');
             Route::post('/pengguna', [UserController::class, 'store'])->name('pengguna.store');
+            Route::delete('/pengguna/{user}', [UserController::class, 'destroy'])->whereNumber('user')->name('pengguna.destroy');
         });
     });
 };

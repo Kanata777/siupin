@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\Schema;
 class RapatController extends Controller
 {
     /** Jam operasional rapat (harus sama dengan $jamBuka / $jamTutup di view rapat/create) */
-    private const JAM_BUKA  = '07:00';
-    private const JAM_TUTUP = '15:00';
+    private const JAM_BUKA  = '00:00';
+    private const JAM_TUTUP = '23:59';
 
     /** Batas pagi/siang untuk penentuan sesi otomatis (sama dengan $batasSiang di view) */
     private const BATAS_SIANG = '12:00';

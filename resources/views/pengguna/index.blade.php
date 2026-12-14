@@ -5,6 +5,21 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/rapat.css') }}?v={{ @filemtime(public_path('css/rapat.css')) }}">
+    <style>
+        #dlgUser .cari { display:flex; align-items:center; gap:8px; border:1px solid #cbd5e1; border-radius:10px; padding:0 12px; margin:12px 0; }
+        #dlgUser .cari:focus-within { border-color:#1d4e8f; box-shadow:0 0 0 3px rgba(29,78,143,.15); }
+        #dlgUser .cari svg { width:18px; height:18px; flex:none; fill:none; stroke:#64748b; stroke-width:2; }
+        #dlgUser .cari input { flex:1; min-width:0; border:0; outline:0; padding:11px 0; background:transparent; box-shadow:none; }
+        #listPegawai { max-height:min(320px,45vh); overflow-y:auto; display:grid; gap:8px; padding:2px; align-content:start; }
+        #listPegawai label { display:flex; gap:10px; align-items:flex-start; margin:0; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; cursor:pointer; }
+        #listPegawai label:hover { border-color:#1d4e8f; }
+        #listPegawai label:has(input:checked) { border-color:#1d4e8f; background:#eef4fc; box-shadow:0 0 0 1px #1d4e8f; }
+        #listPegawai input { width:auto; flex:none; margin:4px 0 0; }
+        #listPegawai strong { display:block; }
+        #listPegawai small { display:block; color:#64748b; }
+        .btn-hapus { border:1px solid #dc2626; color:#dc2626; background:transparent; border-radius:6px; padding:4px 12px; cursor:pointer; }
+        .btn-hapus:hover { background:#dc2626; color:#fff; }
+    </style>
 @endpush
 
 @section('page_head')
@@ -12,13 +27,17 @@
         <svg class="i ikon-besar"><use href="#i-users"/></svg>
         <div>
             <h1>Tambah User</h1>
-            <p class="sub">Buat akun dengan username dan kata sandi untuk masuk ke dashboard user.</p>
+            <p class="sub">Pilih pegawai untuk dibuatkan akun. Username dan kata sandi adalah NIK.</p>
         </div>
     </div>
 @endsection
 
 @section('content')
 <div class="rapat-wrap">
+
+    @if (session('gagal_hapus'))
+        <div class="alert gagal" role="alert">{{ session('gagal_hapus') }}</div>
+    @endif
 
     <section class="tp-card">
         <div class="tp-top">
@@ -51,6 +70,7 @@
                         <th>Nama</th>
                         <th>Username</th>
                         <th>Peran</th>
+                        <th>Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -59,13 +79,18 @@
                             <td class="c-no">{{ $i + 1 }}</td>
                             <td class="c-nama">{{ $p->name }}</td>
                             <td>{{ $p->username }}</td>
+                            <td><span class="tp-badge">{{ $p->isSuperAdmin() ? 'Super Admin' : 'User' }}</span></td>
                             <td>
-                                <span class="tp-badge">{{ $p->isSuperAdmin() ? 'Super Admin' : 'User' }}</span>
+                                @if (!$p->isSuperAdmin() && $p->id !== auth()->id())
+                                    <button type="button" class="btn-hapus"
+                                            data-url="{{ route('pengguna.destroy', $p) }}"
+                                            data-nama="{{ $p->name }}">Hapus</button>
+                                @endif
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="tp-empty">
+                            <td colspan="5" class="tp-empty">
                                 {{ request('q') ? 'Tidak ada user yang cocok dengan pencarian.' : 'Belum ada user.' }}
                             </td>
                         </tr>
@@ -77,44 +102,41 @@
 
 </div>
 
-{{-- Dialog tambah user --}}
 <dialog id="dlgUser" class="modal">
-    <form method="POST" action="{{ route('pengguna.store') }}" autocomplete="off">
+    <form method="POST" action="{{ route('pengguna.store') }}">
         @csrf
         <h3>Tambah User</h3>
 
         @if ($errors->any())
             <div class="alert gagal" role="alert">
-                @foreach ($errors->all() as $e)
-                    <div>{{ $e }}</div>
-                @endforeach
+                @foreach ($errors->all() as $e)<div>{{ $e }}</div>@endforeach
             </div>
         @endif
 
-        <label class="field">
-            <span>Nama <b>*</b></span>
-            <input type="text" name="name" id="fNama" value="{{ old('name') }}" maxlength="100" required>
-        </label>
+        <div class="cari">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" id="fCari" placeholder="Cari nama, NIK, atau unit" aria-label="Cari pegawai" autocomplete="off">
+        </div>
 
-        <label class="field">
-            <span>Username <b>*</b></span>
-            <input type="text" name="username" value="{{ old('username') }}" maxlength="50"
-                   pattern="[A-Za-z0-9._\-]+" autocapitalize="none" spellcheck="false" required>
-        </label>
-
-        <label class="field">
-            <span>Kata sandi <b>*</b> (minimal 8 karakter)</span>
-            <input type="password" name="password" minlength="8" autocomplete="new-password" required>
-        </label>
-
-        <label class="field">
-            <span>Ulangi kata sandi <b>*</b></span>
-            <input type="password" name="password_confirmation" minlength="8" autocomplete="new-password" required>
-        </label>
+        <div id="listPegawai" role="radiogroup" aria-label="Daftar pegawai"></div>
+        <p id="fInfo" aria-live="polite"></p>
 
         <div class="baris-aksi akhir">
             <button type="button" class="btn btn-abu" id="btnBatal">Batal</button>
-            <button type="submit" class="btn btn-biru">Simpan</button>
+            <button type="submit" class="btn btn-biru">Jadikan User</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="dlgHapus" class="modal">
+    <form method="POST" id="formHapus">
+        @csrf
+        @method('DELETE')
+        <h3>Hapus User</h3>
+        <p>Hapus akun <strong id="namaHapus"></strong>? Data pegawainya tidak ikut terhapus.</p>
+        <div class="baris-aksi akhir">
+            <button type="button" class="btn btn-abu" id="btnBatalHapus">Batal</button>
+            <button type="submit" class="btn-hapus">Hapus</button>
         </div>
     </form>
 </dialog>
@@ -124,21 +146,71 @@
 <script>
 (function () {
     const dlg = document.getElementById('dlgUser');
+    const cari = document.getElementById('fCari');
+    const daftar = document.getElementById('listPegawai');
+    const info = document.getElementById('fInfo');
+    const pegawai = @json($pegawai);
+    let terpilih = @json(old('nik'));
 
-    document.getElementById('btnTambah').addEventListener('click', function () {
-        dlg.querySelectorAll('input[type=text], input[type=password]').forEach(i => i.value = '');
+    function kartu(p) {
+        const label = document.createElement('label');
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'nik';
+        radio.value = p.nik;
+        radio.required = true;
+        radio.checked = p.nik === terpilih;
+        radio.addEventListener('change', () => terpilih = p.nik);
+
+        const teks = document.createElement('span');
+        const nama = document.createElement('strong');
+        nama.textContent = p.nama_lengkap;
+        const rinci = document.createElement('small');
+        rinci.textContent = `NIK ${p.nik}, ${p.nama_unit || '-'}`;
+        teks.append(nama, rinci);
+
+        label.append(radio, teks);
+        return label;
+    }
+
+    function tampilkan() {
+        const k = cari.value.trim().toLowerCase();
+        const hasil = pegawai.filter(p =>
+            [p.nama_lengkap, p.nik, p.nama_unit].join(' ').toLowerCase().includes(k));
+
+        // Pilihan yang tersembunyi karena pencarian dibatalkan agar tidak salah simpan
+        if (!hasil.some(p => p.nik === terpilih)) terpilih = null;
+
+        daftar.replaceChildren(...hasil.map(kartu));
+        info.textContent = hasil.length
+            ? `${hasil.length} pegawai belum punya akun`
+            : 'Tidak ada pegawai yang cocok.';
+    }
+
+    function buka() {
+        cari.value = '';
+        tampilkan();
         dlg.showModal();
-        document.getElementById('fNama').focus();
-    });
+        cari.focus();
+    }
 
+    cari.addEventListener('input', tampilkan);
+    // Enter di kotak cari tidak boleh mengirim form
+    cari.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+    document.getElementById('btnTambah').addEventListener('click', buka);
     document.getElementById('btnBatal').addEventListener('click', () => dlg.close());
-
-    // Klik di luar kotak dialog = tutup
     dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 
+    const dlgHapus = document.getElementById('dlgHapus');
+    document.querySelectorAll('.btn-hapus[data-url]').forEach(btn => btn.addEventListener('click', () => {
+        document.getElementById('formHapus').action = btn.dataset.url;
+        document.getElementById('namaHapus').textContent = btn.dataset.nama;
+        dlgHapus.showModal();
+    }));
+    document.getElementById('btnBatalHapus').addEventListener('click', () => dlgHapus.close());
+
     @if ($errors->any())
-        // Validasi gagal: buka lagi dialog agar pesan galat terlihat
-        dlg.showModal();
+        buka();
     @endif
 })();
 </script>
