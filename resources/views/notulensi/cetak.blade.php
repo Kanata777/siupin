@@ -17,6 +17,9 @@
         th{background:#eceff3}
         .meta td{border:0;padding:2px 8px 2px 0}.meta td:first-child{width:130px;color:#667085}
         .teks{white-space:pre-line;margin:0}
+        .foto{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+        .foto img{display:block;width:100%;height:60mm;object-fit:contain;border:1px solid #d9dde3;break-inside:avoid;page-break-inside:avoid}
+        h2{break-after:avoid;page-break-after:avoid}
         .foot{margin-top:22px;font-size:9.5pt;color:#667085}
         tr{page-break-inside:avoid}
         @media screen{body{max-width:800px;margin:24px auto;padding:0 16px}}
@@ -68,6 +71,16 @@
                 @endforeach
             </tbody>
         </table>
+    @endif
+
+    @php($foto = $notulensi->berkas->where('jenis', 'foto'))
+    @if ($foto->isNotEmpty())
+        <h2>Dokumentasi</h2>
+        <div class="foto">
+            @foreach ($foto as $f)
+                <img src="{{ $f->url }}" alt="{{ $f->nama_asli }}">
+            @endforeach
+        </div>
     @endif
 
     <p class="foot">Dicetak dari SIUPIN pada {{ now()->translatedFormat('d F Y, H:i') }}.</p>

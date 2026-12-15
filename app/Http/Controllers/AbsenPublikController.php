@@ -13,13 +13,17 @@ use Illuminate\Support\Facades\Storage;
 
 /**
  * Sisi peserta (TANPA login): scan QR rapat -> isi nomor WA -> kehadiran tercatat.
- * Khusus pembuat rapat: wajib memfoto dokumentasi dulu, baru kehadirannya dicatat.
+ * Khusus pembuat rapat: wajib mengirim minimal 3 foto dokumentasi dulu, baru kehadirannya dicatat.
  * Link absensi hanya valid bila {kode} cocok dengan HMAC id rapat (lihat AbsensiService::kode).
  */
 class AbsenPublikController extends Controller
 {
     /** Batas waktu (menit) mengunggah foto setelah nomor WA diverifikasi */
     private const MENIT_FOTO = 15;
+
+    /** Jumlah foto dokumentasi yang wajib dikirim pembuat rapat */
+    private const MIN_FOTO = 3;
+    private const MAKS_FOTO = 10;
 
     /** Halaman scanner kamera: membaca QR absensi lalu membuka link-nya */
     public function scan()
@@ -106,10 +110,16 @@ class AbsenPublikController extends Controller
             return redirect()->route('absen.form', ['id' => $id, 'kode' => $kode]);
         }
 
-        return view('absen.foto', ['rapat' => $rapat, 'kode' => $kode, 'jam' => $this->jam($rapat)]);
+        return view('absen.foto', [
+            'rapat' => $rapat,
+            'kode'  => $kode,
+            'jam'   => $this->jam($rapat),
+            'min'   => self::MIN_FOTO,
+            'maks'  => self::MAKS_FOTO,
+        ]);
     }
 
-    /** Simpan foto ke dokumentasi notulensi (draft), baru catat kehadiran */
+    /** Simpan semua foto ke dokumentasi notulensi (draft), baru catat kehadiran */
     public function simpanFoto(Request $request, int $id, string $kode)
     {
         $rapat = $this->cari($id, $kode);
@@ -125,35 +135,48 @@ class AbsenPublikController extends Controller
         }
 
         $request->validate(
-            ['foto' => 'required|image|mimes:jpg,jpeg,png|max:5120'],
             [
-                'foto.required' => 'Ambil foto dokumentasi terlebih dahulu.',
-                'foto.uploaded' => 'Foto gagal diunggah. Ukurannya mungkin terlalu besar.',
-                'foto.image'    => 'Berkas harus berupa foto.',
-                'foto.mimes'    => 'Foto harus berformat JPG atau PNG.',
-                'foto.max'      => 'Ukuran foto maksimal 5 MB.',
+                'foto'   => 'required|array|min:' . self::MIN_FOTO . '|max:' . self::MAKS_FOTO,
+                'foto.*' => 'required|image|mimes:jpg,jpeg,png|max:5120',
+            ],
+            [
+                'foto.required'   => 'Ambil minimal ' . self::MIN_FOTO . ' foto dokumentasi.',
+                'foto.array'      => 'Kiriman foto tidak valid. Muat ulang halaman lalu coba lagi.',
+                'foto.min'        => 'Minimal ' . self::MIN_FOTO . ' foto dokumentasi.',
+                'foto.max'        => 'Maksimal ' . self::MAKS_FOTO . ' foto sekali kirim.',
+                'foto.*.uploaded' => 'Ada foto yang gagal diunggah. Ukurannya mungkin terlalu besar.',
+                'foto.*.image'    => 'Semua berkas harus berupa foto.',
+                'foto.*.mimes'    => 'Foto harus berformat JPG atau PNG.',
+                'foto.*.max'      => 'Ukuran tiap foto maksimal 5 MB.',
             ]
         );
 
-        $file = $request->file('foto');
-        $path = $file->store("notulensi/{$id}/foto", 'public');
+        $files = array_values($request->file('foto'));
+        $paths = [];
 
         try {
-            if (! $path) {
-                throw new \RuntimeException('Foto tidak bisa disimpan ke disk.');
+            foreach ($files as $i => $file) {
+                $path = $file->store("notulensi/{$id}/foto", 'public');
+                if (! $path) {
+                    throw new \RuntimeException('Foto tidak bisa disimpan ke disk.');
+                }
+                $paths[$i] = $path;
             }
 
-            $hasil = DB::transaction(function () use ($rapat, $norm, $file, $path) {
+            $hasil = DB::transaction(function () use ($rapat, $norm, $files, $paths) {
                 // Notulensi yang sudah ada tidak diubah statusnya; yang belum ada dibuat sebagai draft
                 $notulensi = Notulensi::firstOrCreate(['id_rapat' => $rapat->id_rapat], ['status' => 'draft']);
+                $waktu     = now()->format('Ymd-His');
 
-                $notulensi->berkas()->create([
-                    'jenis'     => 'foto',
-                    'nama_asli' => 'dokumentasi-' . now()->format('Ymd-His') . '.' . $file->extension(),
-                    'path'      => $path,
-                    'ukuran'    => $file->getSize(),
-                    'mime'      => $file->getMimeType(),
-                ]);
+                foreach ($files as $i => $file) {
+                    $notulensi->berkas()->create([
+                        'jenis'     => 'foto',
+                        'nama_asli' => 'dokumentasi-' . $waktu . '-' . ($i + 1) . '.' . $file->extension(),
+                        'path'      => $paths[$i],
+                        'ukuran'    => $file->getSize(),
+                        'mime'      => $file->getMimeType(),
+                    ]);
+                }
 
                 $hasil = AbsensiService::catat($rapat, $norm);
                 if ($hasil['status'] !== 'ok') {
@@ -164,9 +187,7 @@ class AbsenPublikController extends Controller
             });
         } catch (\Throwable $e) {
             report($e);
-            if ($path) {
-                Storage::disk('public')->delete($path);
-            }
+            Storage::disk('public')->delete(array_values($paths));
 
             return back()->withErrors(['foto' => 'Foto dan kehadiran belum tersimpan. Silakan coba lagi.']);
         }
