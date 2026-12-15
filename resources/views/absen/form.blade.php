@@ -6,6 +6,9 @@
         'gagal'           => 'Kehadiran belum berhasil disimpan. Silakan coba lagi atau hubungi panitia.',
     ];
     $selesaiAbsen = $hasil && in_array($hasil['status'] ?? '', ['ok', 'sudah'], true);
+    // Nomor tidak ada di undangan (atau isian peserta tambahan salah): tampilkan form peserta tambahan
+    $mauTambahan  = (($hasil['status'] ?? '') === 'tidak_terdaftar') || old('mode') === 'tambahan';
+    $jenisTambahan = old('jenis', 'pegawai');
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -53,6 +56,17 @@
         a.tombol-link{display:block;margin-top:14px;padding:14px;border-radius:10px;background:#1b2a3f;color:#fff;
                text-align:center;text-decoration:none;font-weight:600;font-size:16px}
         a.tombol-link:hover{background:#26395a}
+        input[type=text],select{width:100%;padding:12px 14px;border:1.5px solid #cfd7e0;border-radius:10px;font:inherit;font-size:16px;background:#fff;margin-bottom:14px}
+        input[type=text]:focus,select:focus{outline:none;border-color:#2f7d4f;box-shadow:0 0 0 4px rgba(47,125,79,.16)}
+        select{padding:6px}
+        select option{padding:8px 8px}
+        .pilihan{display:flex;gap:10px;margin-bottom:14px}
+        .pilihan label{flex:1;margin:0;padding:11px 10px;border:1.5px solid #cfd7e0;border-radius:10px;text-align:center;cursor:pointer}
+        .pilihan label:has(input:checked){border-color:#2f7d4f;background:#eaf5ee;font-weight:600}
+        .pilihan input{position:absolute;opacity:0;width:1px;height:1px}
+        .tautan{display:block;margin-top:14px;text-align:center;font-size:13.5px;color:#1f4e8c}
+        [hidden]{display:none !important}
+        input[type=tel]{margin-bottom:0}
     </style>
 </head>
 <body>
@@ -87,7 +101,7 @@
             </svg>
             @if ($hasil['status'] === 'ok')
                 <h2>Kehadiran tercatat</h2>
-                <p>Terima kasih, Anda sudah masuk daftar hadir.</p>
+                <p>{{ ($hasil['tambahan'] ?? false) ? 'Terima kasih, Anda tercatat sebagai peserta tambahan.' : 'Terima kasih, Anda sudah masuk daftar hadir.' }}</p>
             @else
                 <h2>Anda sudah absen</h2>
                 <p>Kehadiran Anda sudah tercatat pukul {{ $hasil['waktu'] }}.</p>
@@ -105,6 +119,44 @@
         </div>
         <a href="{{ route('absen.scan') }}" class="tombol-link">Buka scanner kamera</a>
         <p class="bantu">Atau scan QR code memakai aplikasi kamera bawaan HP.</p>
+
+    @elseif ($mauTambahan)
+        @if (($hasil['status'] ?? '') === 'tidak_terdaftar')
+            <div class="kotak info">Nomor ini tidak ada di daftar undangan. Isi data berikut untuk absen sebagai <b>peserta tambahan</b>.</div>
+        @endif
+        @if ($errors->any())
+            <div class="kotak galat" role="alert">{{ $errors->first() }}</div>
+        @endif
+
+        <form method="POST" action="{{ route('absen.simpan', ['id' => $rapat->id_rapat, 'kode' => request()->route('kode')]) }}" id="formTambahan">
+            @csrf
+            <input type="hidden" name="mode" value="tambahan">
+
+            <label>Anda adalah</label>
+            <div class="pilihan">
+                <label><input type="radio" name="jenis" value="pegawai" @checked($jenisTambahan === 'pegawai')> Pegawai</label>
+                <label><input type="radio" name="jenis" value="luar" @checked($jenisTambahan === 'luar')> Dari luar pegawai</label>
+            </div>
+
+            <div id="blokPegawai">
+                <label for="cariPegawai">Cari nama Anda</label>
+                <input type="text" id="cariPegawai" placeholder="Ketik sebagian nama..." autocomplete="off">
+                <select name="nik_pegawai" id="pilihPegawai" size="6" required></select>
+            </div>
+
+            <div id="blokLuar">
+                <label for="nama">Nama lengkap</label>
+                <input type="text" id="nama" name="nama" value="{{ old('nama') }}" maxlength="150" autocomplete="name">
+                <label for="unit">Unit / instansi</label>
+                <input type="text" id="unit" name="unit" value="{{ old('unit') }}" maxlength="50">
+            </div>
+
+            <label for="nomor_wa">Nomor HP (WhatsApp)</label>
+            <input type="tel" id="nomor_wa" name="nomor_wa" inputmode="numeric" autocomplete="tel"
+                   placeholder="Contoh: 0812xxxxxxx" value="{{ old('nomor_wa') }}" required>
+            <button type="submit" id="tombolTambahan">Absen sebagai peserta tambahan</button>
+        </form>
+        <a class="tautan" href="{{ route('absen.form', ['id' => $rapat->id_rapat, 'kode' => request()->route('kode')]) }}">Kembali, saya punya nomor yang diundang</a>
 
     @else
         @if ($hasil && isset($pesanGalat[$hasil['status'] ?? '']))
@@ -136,5 +188,61 @@
         });
     })();
 </script>
+@if ($mauTambahan && ! $tutup && ! $selesaiAbsen && ! $perluScan)
+<script>
+    (function () {
+        var f = document.getElementById('formTambahan');
+        if (!f) return;
+
+        var DAFTAR = @json($daftarPegawai->values());
+        var terpilih = @json((string) old('nik_pegawai'));
+        var pilih = document.getElementById('pilihPegawai');
+        var cari = document.getElementById('cariPegawai');
+        var blokPegawai = document.getElementById('blokPegawai');
+        var blokLuar = document.getElementById('blokLuar');
+
+        function isi() {
+            var q = cari.value.trim().toLowerCase();
+            var sekarang = pilih.value || terpilih;
+            pilih.replaceChildren();
+            DAFTAR.forEach(function (p) {
+                var teks = p.unit ? p.nama + ' (' + p.unit + ')' : p.nama;
+                if (q && teks.toLowerCase().indexOf(q) === -1 && p.nik !== sekarang) return;
+                var o = document.createElement('option');
+                o.value = p.nik;
+                o.textContent = teks;
+                if (p.nik === sekarang) o.selected = true;
+                pilih.appendChild(o);
+            });
+        }
+
+        // Elemen di blok yang disembunyikan dinonaktifkan agar tidak ikut tervalidasi/terkirim
+        function atur() {
+            var dipilih = f.querySelector('input[name=jenis]:checked');
+            var pegawai = !dipilih || dipilih.value === 'pegawai';
+            blokPegawai.hidden = !pegawai;
+            blokLuar.hidden = pegawai;
+            [cari, pilih].forEach(function (e) { e.disabled = !pegawai; });
+            ['nama', 'unit'].forEach(function (n) {
+                var e = f.elements[n];
+                e.disabled = pegawai;
+                e.required = !pegawai;
+            });
+        }
+
+        cari.addEventListener('input', function () { terpilih = ''; isi(); });
+        pilih.addEventListener('change', function () { terpilih = pilih.value; });
+        f.querySelectorAll('input[name=jenis]').forEach(function (r) { r.addEventListener('change', atur); });
+        f.addEventListener('submit', function () {
+            var t = document.getElementById('tombolTambahan');
+            t.disabled = true;
+            t.textContent = 'Memproses...';
+        });
+
+        isi();
+        atur();
+    })();
+</script>
+@endif
 </body>
 </html>

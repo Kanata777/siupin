@@ -41,6 +41,7 @@
         </div>
         <div class="abs-bar"><i id="barHadir"></i></div>
         <p class="abs-bantu">Hanya anggota yang diundang yang dihitung. Daftar diperbarui otomatis setiap 10 detik.</p>
+        <p class="abs-bantu" id="infoTambahan" hidden>Ditambah <b id="jmlTambahan">0</b> peserta tambahan (tidak masuk perhitungan persentase).</p>
     </section>
 
     <div class="abs-grid">
@@ -63,6 +64,17 @@
             </div>
         </section>
     </div>
+
+    <section class="abs-kartu" id="kartuTambahan">
+        <h3>Peserta tambahan</h3>
+        <div class="abs-scroll">
+            <table>
+                <thead><tr><th style="width:46px">No</th><th>Nama</th><th style="width:70px">Waktu</th></tr></thead>
+                <tbody id="tbTambahan"></tbody>
+            </table>
+        </div>
+        <p class="abs-bantu">Peserta yang nomornya tidak ada di undangan dan mengisi sendiri saat scan.</p>
+    </section>
 @endsection
 
 @push('scripts')
@@ -103,6 +115,12 @@
                 isiTabel(document.getElementById('tbHadir'),
                     d.hadir.map(function (h) { return [h.unit ? h.nama + ' (' + h.unit + ')' : h.nama, h.waktu]; }),
                     'Belum ada yang hadir.');
+                var tambahan = d.tambahan || [];
+                document.getElementById('jmlTambahan').textContent = tambahan.length;
+                document.getElementById('infoTambahan').hidden = !tambahan.length;
+                isiTabel(document.getElementById('tbTambahan'),
+                    tambahan.map(function (t) { return [t.unit ? t.nama + ' (' + t.unit + ')' : t.nama, t.waktu]; }),
+                    'Belum ada peserta tambahan.');
                 isiTabel(document.getElementById('tbBelum'),
                     d.belum.map(function (b) { return [b.nama, b.nomor]; }),
                     'Semua undangan sudah hadir.');

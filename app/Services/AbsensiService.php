@@ -1,7 +1,5 @@
 <?php
 
-// Simpan sebagai: app/Services/AbsensiService.php (file baru)
-
 namespace App\Services;
 
 use App\Models\KelompokRapatDetail;
@@ -222,7 +220,7 @@ class AbsensiService
             ->whereRaw('TRIM(nama_rapat) = ?', [trim((string) $r->nama_rapat)])
             ->whereDate('waktu_absensi', $r->tanggal->toDateString())
             ->orderBy('waktu_absensi')
-            ->get(['nama_lengkap', 'nama_unit', 'nomor_wa', 'waktu_absensi']);
+            ->get(['nama_lengkap', 'nama_unit', 'nomor_wa', 'waktu_absensi', 'peserta_tambahan']);
     }
 
     /** Peserta undangan = anggota kelompok rapat */
@@ -244,7 +242,12 @@ class AbsensiService
     /** Ringkasan untuk halaman Daftar Hadir (dipakai halaman dan endpoint JSON) */
     public static function ringkasan(Rapat $r): array
     {
-        $hadir    = self::kehadiran($r);
+        $semua    = self::kehadiran($r);
+        $ditambah = fn ($x) => (int) ($x->peserta_tambahan ?? 0) === 1;
+        $hadir    = $semua->reject($ditambah);   // hanya undangan
+        $tambahan = $semua->filter($ditambah)
+            ->unique(fn ($x) => self::nomor($x->nomor_wa))
+            ->values();
         $undangan = self::undangan($r);
 
         // Daftar hadir hanya memuat anggota yang diundang ke rapat ini
@@ -269,6 +272,12 @@ class AbsensiService
                 'waktu' => date('H:i', strtotime((string) $x->waktu_absensi)),
             ])->all(),
             'belum' => $belum->map(fn ($u) => ['nama' => $u['nama'], 'nomor' => $u['nomor']])->all(),
+            'tambahan' => $tambahan->map(fn ($x) => [
+                'nama'  => trim((string) $x->nama_lengkap),
+                'unit'  => trim((string) $x->nama_unit),
+                'waktu' => date('H:i', strtotime((string) $x->waktu_absensi)),
+            ])->all(),
+            'jumlah_tambahan' => $tambahan->count(),
             'jumlah_hadir'    => $jumlahHadir,
             'jumlah_undangan' => $jumlahUndangan,
             'persen'          => $jumlahUndangan > 0 ? min(100, (int) round($jumlahHadir / $jumlahUndangan * 100)) : 0,
@@ -324,5 +333,79 @@ class AbsensiService
         }
 
         return ['status' => 'ok', 'nama' => $diundang['nama'], 'waktu' => now()->format('H:i')];
+    }
+
+    // ======================================================================
+    //  PESERTA TAMBAHAN (nomor tidak ada di undangan)
+    // ======================================================================
+
+    /** Daftar pegawai yang bisa dipilih peserta tambahan (nomor WA sengaja tidak ikut dikirim ke browser) */
+    public static function daftarPegawai(): Collection
+    {
+        return Pegawai::all()
+            ->map(fn ($p) => self::ringkasPegawai($p))
+            ->filter(fn ($p) => $p['nik'] !== '' && $p['nama'] !== '')
+            ->sortBy('nama', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
+    }
+
+    public static function cariPegawai(string $nik): ?array
+    {
+        $p = trim($nik) === '' ? null : Pegawai::where('nik', trim($nik))->first();
+
+        return $p ? self::ringkasPegawai($p) : null;
+    }
+
+    private static function ringkasPegawai($p): array
+    {
+        return [
+            'nik'   => trim((string) $p->nik),
+            // sesuaikan bila kolom nama di tabel pegawai berbeda
+            'nama'  => trim((string) ($p->nama_lengkap ?? $p->nama ?? $p->nama_pegawai ?? '')),
+            'unit'  => trim((string) ($p->nama_unit ?? '')),
+            'nomor' => trim((string) ($p->nomor_wa ?? '')),
+        ];
+    }
+
+    /**
+     * Catat peserta tambahan (nomor tidak ada di undangan). Ditandai peserta_tambahan = 1.
+     * @return array{status:string, nama?:string, waktu?:string, tambahan?:bool}
+     *   status: ok | sudah | tidak_valid | gagal
+     */
+    public static function catatTambahan(Rapat $r, string $nama, string $unit, string $norm, string $nik = ''): array
+    {
+        if (strlen($norm) < 9 || strlen($norm) > 15 || trim($nama) === '') {
+            return ['status' => 'tidak_valid'];
+        }
+
+        $sudah = self::kehadiran($r)->first(fn ($x) => self::nomor($x->nomor_wa) === $norm);
+        if ($sudah) {
+            return [
+                'status'   => 'sudah',
+                'nama'     => trim((string) $sudah->nama_lengkap),
+                'waktu'    => date('H:i', strtotime((string) $sudah->waktu_absensi)),
+                'tambahan' => true,
+            ];
+        }
+
+        try {
+            DB::table('tabel_absensi')->insert([
+                'waktu_absensi'        => now()->toDateTimeString(),
+                'nama_lengkap'         => mb_substr(trim($nama), 0, 255),
+                'nik_or_wa'            => mb_substr($nik !== '' ? $nik : $norm, 0, 16),
+                'nama_unit'            => mb_substr(trim($unit), 0, 50) ?: '-',
+                'nomor_wa'             => $norm,
+                'nama_rapat'           => trim((string) $r->nama_rapat),
+                'tempat_rapat'         => (string) $r->tempat_rapat,
+                'signature_image_path' => '',
+                'peserta_tambahan'     => 1,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Absensi peserta tambahan gagal disimpan: ' . $e->getMessage());
+
+            return ['status' => 'gagal'];
+        }
+
+        return ['status' => 'ok', 'nama' => trim($nama), 'waktu' => now()->format('H:i'), 'tambahan' => true];
     }
 }

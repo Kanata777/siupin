@@ -65,6 +65,10 @@ class AbsenPublikController extends Controller
             'perluScan'   => ! $tutup && ! AbsensiService::punyaIzin($id),
             'qrKedaluwarsa' => $kedaluwarsa,
             'hasil'       => session('hasil'),
+            // daftar pegawai hanya dimuat saat form peserta tambahan tampil
+            'daftarPegawai' => ! $tutup && (session('hasil.status') === 'tidak_terdaftar' || old('mode') === 'tambahan')
+                ? AbsensiService::daftarPegawai()
+                : collect(),
         ]);
     }
 
@@ -77,26 +81,17 @@ class AbsenPublikController extends Controller
             return redirect()->route('absen.form', ['id' => $id, 'kode' => $kode]);
         }
 
+        // Nomor tidak ada di undangan: peserta mengisi form peserta tambahan
+        if ($request->input('mode') === 'tambahan') {
+            return $this->simpanTambahan($request, $rapat, $id, $kode);
+        }
+
         $request->validate(
             ['nomor_wa' => 'required|string|max:20'],
             ['nomor_wa.required' => 'Nomor WhatsApp wajib diisi.', 'nomor_wa.max' => 'Nomor WhatsApp terlalu panjang.']
         );
 
-        $norm = AbsensiService::nomor((string) $request->input('nomor_wa'));
-
-        // Pembuat rapat yang belum hadir: tahan dulu, arahkan ke halaman foto
-        if ($this->pembuatBelumHadir($rapat, $norm)) {
-            session(["absen_foto.$id" => [
-                'norm'   => $norm,
-                'sampai' => now()->addMinutes(self::MENIT_FOTO)->timestamp,
-            ]]);
-
-            return redirect()->route('absen.foto', ['id' => $id, 'kode' => $kode]);
-        }
-
-        $hasil = AbsensiService::catat($rapat, $norm);
-
-        return $this->selesai($id, $kode, $hasil);
+        return $this->catatBiasa($request, $rapat, $id, $kode, AbsensiService::nomor((string) $request->input('nomor_wa')));
     }
 
     /** Halaman foto dokumentasi (khusus pembuat rapat) */
@@ -196,6 +191,95 @@ class AbsenPublikController extends Controller
     }
 
     // ------------------------------------------------------------------
+
+    /** Absen peserta undangan (nomor cocok); pembuat rapat diarahkan dulu ke halaman foto */
+    private function catatBiasa(Request $request, Rapat $rapat, int $id, string $kode, string $norm)
+    {
+        if ($this->pembuatBelumHadir($rapat, $norm)) {
+            session(["absen_foto.$id" => [
+                'norm'   => $norm,
+                'sampai' => now()->addMinutes(self::MENIT_FOTO)->timestamp,
+            ]]);
+
+            return redirect()->route('absen.foto', ['id' => $id, 'kode' => $kode]);
+        }
+
+        $hasil = AbsensiService::catat($rapat, $norm);
+
+        // Tidak terdaftar: form peserta tambahan ditampilkan (izin scan tetap berlaku)
+        if (($hasil['status'] ?? '') === 'tidak_terdaftar') {
+            return redirect()->route('absen.form', ['id' => $id, 'kode' => $kode])
+                ->with('hasil', $hasil)
+                ->withInput($request->only('nomor_wa'));
+        }
+
+        return $this->selesai($id, $kode, $hasil);
+    }
+
+    /** Simpan peserta tambahan: pegawai yang dipilih dari daftar, atau orang dari luar pegawai */
+    private function simpanTambahan(Request $request, Rapat $rapat, int $id, string $kode)
+    {
+        $request->validate(
+            [
+                'jenis'       => 'required|in:pegawai,luar',
+                'nik_pegawai' => 'required_if:jenis,pegawai|nullable|string|max:30',
+                'nama'        => 'required_if:jenis,luar|nullable|string|max:150',
+                'unit'        => 'required_if:jenis,luar|nullable|string|max:50',
+                'nomor_wa'    => 'required|string|max:20',
+            ],
+            [
+                'jenis.*'                 => 'Pilih jenis peserta.',
+                'nik_pegawai.required_if' => 'Pilih nama Anda dari daftar pegawai.',
+                'nama.required_if'        => 'Nama lengkap wajib diisi.',
+                'nama.max'                => 'Nama terlalu panjang.',
+                'unit.required_if'        => 'Unit atau instansi wajib diisi.',
+                'unit.max'                => 'Unit atau instansi maksimal 50 karakter.',
+                'nomor_wa.required'       => 'Nomor HP wajib diisi.',
+                'nomor_wa.max'            => 'Nomor HP terlalu panjang.',
+            ]
+        );
+
+        $norm = AbsensiService::nomor((string) $request->input('nomor_wa'));
+        if (strlen($norm) < 9 || strlen($norm) > 15) {
+            return back()->withInput()->withErrors(['nomor_wa' => 'Nomor HP tidak valid.']);
+        }
+
+        // Nomor ini ternyata diundang: absen biasa
+        if (AbsensiService::undangan($rapat)->contains('norm', $norm)) {
+            return $this->catatBiasa($request, $rapat, $id, $kode, $norm);
+        }
+
+        $nama = trim((string) $request->input('nama'));
+        $unit = trim((string) $request->input('unit'));
+        $nik  = '';
+
+        if ($request->input('jenis') === 'pegawai') {
+            $peg = AbsensiService::cariPegawai((string) $request->input('nik_pegawai'));
+            if (! $peg) {
+                return back()->withInput()->withErrors(['nik_pegawai' => 'Pegawai tidak ditemukan. Pilih ulang dari daftar.']);
+            }
+
+            // Pegawai yang memang diundang harus absen dengan nomor undangannya, bukan lewat jalur tambahan
+            $normPeg = AbsensiService::nomor($peg['nomor']);
+            if ($normPeg !== '' && AbsensiService::undangan($rapat)->contains('norm', $normPeg)) {
+                return back()->withInput()->withErrors([
+                    'nik_pegawai' => 'Nama ini terdaftar sebagai undangan rapat. Kembali dan masukkan nomor WhatsApp yang menerima undangan.',
+                ]);
+            }
+
+            [$nama, $unit, $nik] = [$peg['nama'], $peg['unit'], $peg['nik']];
+        }
+
+        $hasil = AbsensiService::catatTambahan($rapat, $nama, $unit, $norm, $nik);
+
+        if (! in_array($hasil['status'], ['ok', 'sudah'], true)) {
+            return back()->withInput()->withErrors(['nomor_wa' => $hasil['status'] === 'gagal'
+                ? 'Kehadiran belum berhasil disimpan. Silakan coba lagi atau hubungi panitia.'
+                : 'Data tidak valid. Periksa kembali isian Anda.']);
+        }
+
+        return $this->selesai($id, $kode, $hasil);
+    }
 
     private function selesai(int $id, string $kode, array $hasil)
     {
