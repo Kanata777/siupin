@@ -19,6 +19,13 @@
         #listPegawai small { display:block; color:#64748b; }
         .btn-hapus { border:1px solid #dc2626; color:#dc2626; background:transparent; border-radius:6px; padding:4px 12px; cursor:pointer; }
         .btn-hapus:hover { background:#dc2626; color:#fff; }
+        .tugas-sel { display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:180px; }
+        .tugas-kosong { color:#94a3b8; font-style:italic; }
+        .btn-tugas { display:inline-flex; flex:none; align-items:center; justify-content:center; width:32px; height:32px; padding:0; border:1px solid #cbd5e1; border-radius:8px; background:#fff; color:#475569; cursor:pointer; transition:.15s; }
+        .btn-tugas:hover { border-color:#1d4e8f; background:#eef4fc; color:#1d4e8f; }
+        .btn-tugas:focus-visible { outline:2px solid #1d4e8f; outline-offset:2px; }
+        .btn-tugas svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+        #dlgUser input[name="tugas"], #dlgTugas input[name="tugas"] { width:100%; margin:4px 0 12px; padding:10px; border:1px solid #cbd5e1; border-radius:8px; }
     </style>
 @endpush
 
@@ -37,6 +44,9 @@
 
     @if (session('gagal_hapus'))
         <div class="alert gagal" role="alert">{{ session('gagal_hapus') }}</div>
+    @endif
+    @if ($errors->tugas->any())
+        <div class="alert gagal" role="alert">{{ $errors->tugas->first() }}</div>
     @endif
 
     <section class="tp-card">
@@ -70,6 +80,7 @@
                         <th>Nama</th>
                         <th>Username</th>
                         <th>Peran</th>
+                        <th>Jabatan / Tugas</th>
                         <th>Aksi</th>
                     </tr>
                 </thead>
@@ -81,6 +92,18 @@
                             <td>{{ $p->username }}</td>
                             <td><span class="tp-badge">{{ $p->isSuperAdmin() ? 'Super Admin' : 'User' }}</span></td>
                             <td>
+                                <div class="tugas-sel">
+                                    <span @class(['tugas-kosong' => blank($p->tugas)])>{{ $p->tugas ?: 'Belum diisi' }}</span>
+                                    <button type="button" class="btn-tugas"
+                                            title="Ubah jabatan / tugas" aria-label="Ubah jabatan / tugas {{ $p->name }}"
+                                            data-url="{{ route('pengguna.tugas', $p) }}"
+                                            data-nama="{{ $p->name }}"
+                                            data-tugas="{{ $p->tugas }}">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                                    </button>
+                                </div>
+                            </td>
+                            <td>
                                 @if (!$p->isSuperAdmin() && $p->id !== auth()->id())
                                     <button type="button" class="btn-hapus"
                                             data-url="{{ route('pengguna.destroy', $p) }}"
@@ -90,7 +113,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="tp-empty">
+                            <td colspan="6" class="tp-empty">
                                 {{ request('q') ? 'Tidak ada user yang cocok dengan pencarian.' : 'Belum ada user.' }}
                             </td>
                         </tr>
@@ -115,15 +138,35 @@
 
         <div class="cari">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <input type="search" id="fCari" placeholder="Cari nama, NIK, atau unit" aria-label="Cari pegawai" autocomplete="off">
+            <input type="search" id="fCari" placeholder="Cari nama, NIK, jabatan, atau unit" aria-label="Cari pegawai" autocomplete="off">
         </div>
 
         <div id="listPegawai" role="radiogroup" aria-label="Daftar pegawai"></div>
         <p id="fInfo" aria-live="polite"></p>
 
+        <label for="fTugasBaru">Jabatan / tugas</label>
+        <input type="text" name="tugas" id="fTugasBaru" value="{{ old('tugas') }}" maxlength="150" placeholder="Contoh: Sekretaris Unit IT" autocomplete="off">
+
         <div class="baris-aksi akhir">
             <button type="button" class="btn btn-abu" id="btnBatal">Batal</button>
             <button type="submit" class="btn btn-biru">Jadikan User</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="dlgTugas" class="modal">
+    <form method="POST" id="formTugas">
+        @csrf
+        @method('PUT')
+        <h3>Ubah Jabatan / Tugas</h3>
+        <p><strong id="namaTugas"></strong></p>
+
+        <label for="fTugas">Jabatan / tugas</label>
+        <input type="text" name="tugas" id="fTugas" maxlength="150" placeholder="Contoh: Sekretaris Unit IT" autocomplete="off">
+
+        <div class="baris-aksi akhir">
+            <button type="button" class="btn btn-abu" id="btnBatalTugas">Batal</button>
+            <button type="submit" class="btn btn-biru">Simpan</button>
         </div>
     </form>
 </dialog>
@@ -166,7 +209,7 @@
         const nama = document.createElement('strong');
         nama.textContent = p.nama_lengkap;
         const rinci = document.createElement('small');
-        rinci.textContent = `NIK ${p.nik}, ${p.nama_unit || '-'}`;
+        rinci.textContent = `NIK ${p.nik}, ${p.jabatan || '-'}, ${p.nama_unit || '-'}`;
         teks.append(nama, rinci);
 
         label.append(radio, teks);
@@ -176,7 +219,7 @@
     function tampilkan() {
         const k = cari.value.trim().toLowerCase();
         const hasil = pegawai.filter(p =>
-            [p.nama_lengkap, p.nik, p.nama_unit].join(' ').toLowerCase().includes(k));
+            [p.nama_lengkap, p.nik, p.jabatan, p.nama_unit].join(' ').toLowerCase().includes(k));
 
         // Pilihan yang tersembunyi karena pencarian dibatalkan agar tidak salah simpan
         if (!hasil.some(p => p.nik === terpilih)) terpilih = null;
@@ -200,6 +243,15 @@
     document.getElementById('btnTambah').addEventListener('click', buka);
     document.getElementById('btnBatal').addEventListener('click', () => dlg.close());
     dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+
+    const dlgTugas = document.getElementById('dlgTugas');
+    document.querySelectorAll('.btn-tugas').forEach(btn => btn.addEventListener('click', () => {
+        document.getElementById('formTugas').action = btn.dataset.url;
+        document.getElementById('namaTugas').textContent = btn.dataset.nama;
+        document.getElementById('fTugas').value = btn.dataset.tugas;
+        dlgTugas.showModal();
+    }));
+    document.getElementById('btnBatalTugas').addEventListener('click', () => dlgTugas.close());
 
     const dlgHapus = document.getElementById('dlgHapus');
     document.querySelectorAll('.btn-hapus[data-url]').forEach(btn => btn.addEventListener('click', () => {

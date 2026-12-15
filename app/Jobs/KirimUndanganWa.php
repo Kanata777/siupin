@@ -5,6 +5,7 @@
 namespace App\Jobs;
 
 use App\Models\RapatUndangan;
+use App\Models\User;
 use App\Services\AbsensiService;
 use App\Services\WhatsAppService;
 use Carbon\Carbon;
@@ -148,7 +149,8 @@ class KirimUndanganWa implements ShouldQueue
 
         $baris[] = "";
         $baris[] = "Mohon kehadirannya tepat waktu. Terima kasih.";
-        $baris[] = "_" . ($r->pengundang ?: 'SDM') . "_";
+        $baris[] = "Dikirim oleh:";
+        $baris[] = "_" . User::pengirimRapat($r) . "_";
 
         return implode("\n", $baris);
     }

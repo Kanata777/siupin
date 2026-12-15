@@ -25,14 +25,14 @@ class JadwalRapatController extends Controller
 
     /** kunci status => [label, warna lencana] */
     private const LABEL = [
-        'mendatang'   => ['Mendatang',   'biru'],
+        'mendatang' => ['Mendatang', 'biru'],
         'berlangsung' => ['Berlangsung', 'hijau'],
-        'selesai'     => ['Selesai',     'abu'],
-        'terlewat'    => ['Terlewat',    'kuning'],
-        'tertunda'    => ['Tertunda',    'oranye'],
-        'draft'       => ['Draft',       'abu'],
-        'dibatalkan'  => ['Dibatalkan',  'merah'],
-        'lainnya'     => ['Lainnya',     'abu'],
+        'selesai' => ['Selesai', 'abu'],
+        'terlewat' => ['Terlewat', 'kuning'],
+        'tertunda' => ['Tertunda', 'oranye'],
+        'draft' => ['Draft', 'abu'],
+        'dibatalkan' => ['Dibatalkan', 'merah'],
+        'lainnya' => ['Lainnya', 'abu'],
     ];
 
     /** Rapat dengan status tampil ini masih boleh diubah */
@@ -69,22 +69,22 @@ class JadwalRapatController extends Controller
     {
         Carbon::setLocale('id');
 
-        $rute     = $saya ? 'rapat.saya' : 'rapat.jadwal';
-        $judul    = $saya ? 'Rapat Saya' : 'Jadwal Rapat';
+        $rute = $saya ? 'rapat.saya' : 'rapat.jadwal';
+        $judul = $saya ? 'Rapat Saya' : 'Jadwal Rapat';
         $subjudul = $saya
             ? 'Daftar rapat/undangan yang Anda buat, beserta status pelaksanaannya.'
             : 'Daftar rencana, pelaksanaan, dan status seluruh rapat/undangan.';
 
         $punyaSelesai = Rapat::punyaKolom('waktu_selesai');
-        $caseSql      = $this->ekspresiStatus($punyaSelesai);
+        $caseSql = $this->ekspresiStatus($punyaSelesai);
 
         // ----- periode: default = bulan berjalan -----
-        $dari   = $this->tanggalValid($request->query('dari'));
+        $dari = $this->tanggalValid($request->query('dari'));
         $sampai = $this->tanggalValid($request->query('sampai'));
-        $semua  = $request->boolean('semua');
+        $semua = $request->boolean('semua');
 
         if (!$dari && !$sampai && !$semua) {
-            $dari   = now()->startOfMonth()->toDateString();
+            $dari = now()->startOfMonth()->toDateString();
             $sampai = now()->endOfMonth()->toDateString();
         }
         $terbatas = (bool) ($dari || $sampai);
@@ -117,7 +117,7 @@ class JadwalRapatController extends Controller
             $query->whereRaw("($caseSql) = ?", [$status]);
         }
 
-        $arah  = $terbatas ? 'asc' : 'desc';
+        $arah = $terbatas ? 'asc' : 'desc';
         $rapat = $query->orderBy('rapat.tanggal', $arah)
             ->orderBy('rapat.waktu', $arah)
             ->orderBy('rapat.id_rapat', $arah)
@@ -126,17 +126,17 @@ class JadwalRapatController extends Controller
 
         // ----- tab status -----
         $definisi = [
-            ''            => ['Semua',       'kalender-plus'],
-            'mendatang'   => ['Mendatang',   'jam'],
+            '' => ['Semua', 'kalender-plus'],
+            'mendatang' => ['Mendatang', 'jam'],
             'berlangsung' => ['Berlangsung', 'play'],
-            'selesai'     => ['Selesai',     'cek'],
-            'terlewat'    => ['Terlewat',    'jam'],
-            'tertunda'    => ['Tertunda',    'jam'],
-            'draft'       => ['Draft',       'edit'],
-            'dibatalkan'  => ['Dibatalkan',  'silang'],
+            'selesai' => ['Selesai', 'cek'],
+            'terlewat' => ['Terlewat', 'jam'],
+            'tertunda' => ['Tertunda', 'jam'],
+            'draft' => ['Draft', 'edit'],
+            'dibatalkan' => ['Dibatalkan', 'silang'],
         ];
         $wajib = ['', 'mendatang', 'berlangsung', 'selesai', 'dibatalkan'];
-        $tab   = [];
+        $tab = [];
 
         foreach ($definisi as $kunci => $d) {
             $kunci = (string) $kunci;
@@ -149,8 +149,11 @@ class JadwalRapatController extends Controller
                 $param['status'] = $kunci;
             }
             $tab[] = [
-                'kunci' => $kunci, 'label' => $d[0], 'ikon' => $d[1],
-                'n' => $n, 'url' => route($rute, $param),
+                'kunci' => $kunci,
+                'label' => $d[0],
+                'ikon' => $d[1],
+                'n' => $n,
+                'url' => route($rute, $param),
             ];
         }
 
@@ -168,20 +171,34 @@ class JadwalRapatController extends Controller
             ->pluck('u.nama_unit');
         $tempatList = TempatRapat::orderBy('nama_tempat')->get(['id_tempat', 'nama_tempat']);
 
-        $fmt = fn ($t) => Carbon::parse($t)->translatedFormat('d M Y');
+        $fmt = fn($t) => Carbon::parse($t)->translatedFormat('d M Y');
         $teksRentang = ($dari && $sampai) ? $fmt($dari) . ' – ' . $fmt($sampai)
             : ($dari ? 'Mulai ' . $fmt($dari) : ($sampai ? 'Sampai ' . $fmt($sampai) : ''));
 
         $konfig = [
-            'urlShow'      => route('rapat.show', '__ID__'),
-            'urlPegawai'   => route('rapat.pegawai'),
+            'urlShow' => route('rapat.show', '__ID__'),
+            'urlPegawai' => route('rapat.pegawai'),
             'punyaSelesai' => $punyaSelesai,
         ];
 
         return view('rapat.jadwal', compact(
-            'rapat', 'tab', 'status', 'units', 'tempatList',
-            'dari', 'sampai', 'semua', 'terbatas', 'teksRentang', 'konfig', 'punyaSelesai',
-            'saya', 'rute', 'judul', 'subjudul', 'punyaRapat'
+            'rapat',
+            'tab',
+            'status',
+            'units',
+            'tempatList',
+            'dari',
+            'sampai',
+            'semua',
+            'terbatas',
+            'teksRentang',
+            'konfig',
+            'punyaSelesai',
+            'saya',
+            'rute',
+            'judul',
+            'subjudul',
+            'punyaRapat'
         ));
     }
 
@@ -200,12 +217,12 @@ class JadwalRapatController extends Controller
         // Unit tiap anggota diambil dari data pegawai (dipakai fitur "hapus per unit" di dialog ubah)
         $unitPegawai = Pegawai::whereIn('nomor_wa', $detail->pluck('nomor_wa')->all())
             ->get(['nomor_wa', 'nama_unit'])
-            ->mapWithKeys(fn ($p) => [trim($p->nomor_wa) => $p->nama_unit]);
+            ->mapWithKeys(fn($p) => [trim($p->nomor_wa) => $p->nama_unit]);
 
-        $anggota = $detail->map(fn ($d) => [
-            'nama'     => $d->nama_lengkap,
+        $anggota = $detail->map(fn($d) => [
+            'nama' => $d->nama_lengkap,
             'nomor_wa' => $d->nomor_wa,
-            'unit'     => $unitPegawai[trim($d->nomor_wa)] ?? '',
+            'unit' => $unitPegawai[trim($d->nomor_wa)] ?? '',
         ])->values();
 
         [$label, $warna] = self::LABEL[$r->status_tampil] ?? self::LABEL['lainnya'];
@@ -214,26 +231,26 @@ class JadwalRapatController extends Controller
         }
 
         return response()->json([
-            'id'            => $r->id_rapat,
-            'nama_rapat'    => $r->nama_rapat,
+            'id' => $r->id_rapat,
+            'nama_rapat' => $r->nama_rapat,
             'catatan_rapat' => $r->catatan_rapat,
-            'tanggal'       => $r->tanggal->toDateString(),
-            'tanggal_teks'  => $r->tanggal->translatedFormat('l, d F Y'),
-            'waktu'         => substr($r->waktu, 0, 5),
+            'tanggal' => $r->tanggal->toDateString(),
+            'tanggal_teks' => $r->tanggal->translatedFormat('l, d F Y'),
+            'waktu' => substr($r->waktu, 0, 5),
             'waktu_selesai' => $r->waktu_selesai ? substr($r->waktu_selesai, 0, 5) : null,
-            'id_tempat'     => $r->id_tempat,
-            'tempat_rapat'  => $r->tempat_rapat,
-            'pengundang'    => $r->pengundang,
+            'id_tempat' => $r->id_tempat,
+            'tempat_rapat' => $r->tempat_rapat,
+            'pengundang' => $r->pengundang,
             'nama_kelompok' => $r->nama_kelompok,
-            'jumlah'        => $r->jumlah_peserta ?? $anggota->count(),
-            'status'        => $r->status,
+            'jumlah' => $r->jumlah_peserta ?? $anggota->count(),
+            'status' => $r->status,
             'status_tampil' => $r->status_tampil,
-            'status_label'  => $label,
-            'status_warna'  => $warna,
-            'bisa_ubah'     => in_array($r->status_tampil, self::BISA_UBAH, true),
-            'link_rapat'    => $r->link_undangan_rapat,
-            'lampiran_url'  => $r->lampiran_path ? asset('storage/' . $r->lampiran_path) : null,
-            'anggota'       => $anggota,
+            'status_label' => $label,
+            'status_warna' => $warna,
+            'bisa_ubah' => in_array($r->status_tampil, self::BISA_UBAH, true),
+            'link_rapat' => $r->link_undangan_rapat,
+            'lampiran_url' => $r->lampiran_path ? asset('storage/' . $r->lampiran_path) : null,
+            'anggota' => $anggota,
         ]);
     }
 
@@ -249,41 +266,41 @@ class JadwalRapatController extends Controller
         }
 
         $data = $request->validate([
-            'nama_rapat'                         => 'required|string|max:100',
-            'catatan_rapat'                      => 'nullable|string|max:255',
-            'tanggal'                            => 'required|date',
-            'waktu'                              => 'required|date_format:H:i',
-            'waktu_selesai'                      => 'nullable|date_format:H:i|after:waktu',
-            'id_tempat'                          => 'required|exists:tempat_rapat,id_tempat',
-            'peserta'                            => 'required|array|min:1|max:3000',
-            'peserta.*.nomor_wa'                 => 'required|string|max:20',
-            'peserta.*.nama'                     => 'required|string|max:100',
-            'kirim_pembaruan'                    => 'nullable|boolean',
-            'kelompok_unit'                      => 'nullable|array|max:50',
-            'kelompok_unit.*.unit'               => 'required|string|max:100',
-            'kelompok_unit.*.peserta'            => 'required|array|min:1|max:3000',
+            'nama_rapat' => 'required|string|max:100',
+            'catatan_rapat' => 'nullable|string|max:255',
+            'tanggal' => 'required|date',
+            'waktu' => 'required|date_format:H:i',
+            'waktu_selesai' => 'nullable|date_format:H:i|after:waktu',
+            'id_tempat' => 'required|exists:tempat_rapat,id_tempat',
+            'peserta' => 'required|array|min:1|max:3000',
+            'peserta.*.nomor_wa' => 'required|string|max:20',
+            'peserta.*.nama' => 'required|string|max:100',
+            'kirim_pembaruan' => 'nullable|boolean',
+            'kelompok_unit' => 'nullable|array|max:50',
+            'kelompok_unit.*.unit' => 'required|string|max:100',
+            'kelompok_unit.*.peserta' => 'required|array|min:1|max:3000',
             'kelompok_unit.*.peserta.*.nomor_wa' => 'required|string|max:20',
-            'kelompok_unit.*.peserta.*.nama'     => 'required|string|max:100',
+            'kelompok_unit.*.peserta.*.nama' => 'required|string|max:100',
         ], [
-            'required'         => ':attribute wajib diisi.',
-            'exists'           => ':attribute tidak ditemukan.',
-            'date'             => ':attribute tidak valid.',
-            'date_format'      => ':attribute tidak valid.',
-            'after'            => 'Jam selesai harus setelah jam mulai.',
-            'max'              => ':attribute terlalu panjang.',
+            'required' => ':attribute wajib diisi.',
+            'exists' => ':attribute tidak ditemukan.',
+            'date' => ':attribute tidak valid.',
+            'date_format' => ':attribute tidak valid.',
+            'after' => 'Jam selesai harus setelah jam mulai.',
+            'max' => ':attribute terlalu panjang.',
             'peserta.required' => 'Pilih minimal satu peserta.',
-            'peserta.min'      => 'Pilih minimal satu peserta.',
+            'peserta.min' => 'Pilih minimal satu peserta.',
         ], [
-            'nama_rapat'    => 'Nama rapat',
+            'nama_rapat' => 'Nama rapat',
             'catatan_rapat' => 'Agenda / topik',
-            'tanggal'       => 'Tanggal',
-            'waktu'         => 'Waktu mulai',
-            'id_tempat'     => 'Tempat rapat',
-            'peserta'       => 'Peserta',
+            'tanggal' => 'Tanggal',
+            'waktu' => 'Waktu mulai',
+            'id_tempat' => 'Tempat rapat',
+            'peserta' => 'Peserta',
         ]);
 
         $punyaSelesai = Rapat::punyaKolom('waktu_selesai');
-        $tempat  = TempatRapat::findOrFail($data['id_tempat']);
+        $tempat = TempatRapat::findOrFail($data['id_tempat']);
         $selesai = $punyaSelesai ? ($data['waktu_selesai'] ?? null) : null;
 
         if (Rapat::bentrok($tempat->id_tempat, $data['tanggal'], $data['waktu'], $selesai, $id)) {
@@ -298,7 +315,7 @@ class JadwalRapatController extends Controller
         }
 
         // ----- apa saja yang berubah? -----
-        $waktuLama   = substr((string) $r->waktu, 0, 5);
+        $waktuLama = substr((string) $r->waktu, 0, 5);
         $selesaiLama = ($punyaSelesai && $r->waktu_selesai) ? substr((string) $r->waktu_selesai, 0, 5) : null;
 
         $waktuBerubah = $r->tanggal->toDateString() !== $data['tanggal']
@@ -310,63 +327,58 @@ class JadwalRapatController extends Controller
         // data sebelum diubah (untuk teks "sebelumnya" di pesan WA)
         $lama = [
             'tanggal' => $r->tanggal->toDateString(),
-            'waktu'   => $waktuLama,
+            'waktu' => $waktuLama,
             'selesai' => $selesaiLama,
-            'tempat'  => $r->tempat_rapat,
+            'tempat' => $r->tempat_rapat,
         ];
 
         // ----- peserta -----
         $peserta = collect($data['peserta'])
-            ->map(fn ($p) => ['nomor_wa' => trim($p['nomor_wa']), 'nama' => trim($p['nama'])])
+            ->map(fn($p) => ['nomor_wa' => trim($p['nomor_wa']), 'nama' => trim($p['nama'])])
             ->unique('nomor_wa')->values();
         $nomorBaru = $peserta->pluck('nomor_wa');
 
         $lamaNomor = KelompokRapatDetail::where('id_kelompok', $r->id_kelompok)
-            ->pluck('nomor_wa')->map(fn ($n) => trim($n))->values();
+            ->pluck('nomor_wa')->map(fn($n) => trim($n))->values();
 
-        $ditambah = $peserta->reject(fn ($p) => $lamaNomor->contains($p['nomor_wa']))->values();
-        $tetap    = $peserta->filter(fn ($p) => $lamaNomor->contains($p['nomor_wa']))->values();
-        $dihapus  = $lamaNomor->diff($nomorBaru)->values();
+        $ditambah = $peserta->reject(fn($p) => $lamaNomor->contains($p['nomor_wa']))->values();
+        $tetap = $peserta->filter(fn($p) => $lamaNomor->contains($p['nomor_wa']))->values();
+        $dihapus = $lamaNomor->diff($nomorBaru)->values();
         $pesertaBerubah = $ditambah->isNotEmpty() || $dihapus->isNotEmpty();
 
         // ----- kelompok tersendiri per unit (hanya anggota yang masih ada di daftar peserta) -----
         $kelompokUnit = collect($data['kelompok_unit'] ?? [])->map(function ($g) use ($nomorBaru) {
             $isi = collect($g['peserta'])
-                ->map(fn ($p) => ['nomor_wa' => trim($p['nomor_wa']), 'nama' => trim($p['nama'])])
+                ->map(fn($p) => ['nomor_wa' => trim($p['nomor_wa']), 'nama' => trim($p['nama'])])
                 ->unique('nomor_wa')
-                ->filter(fn ($p) => $nomorBaru->contains($p['nomor_wa']))
+                ->filter(fn($p) => $nomorBaru->contains($p['nomor_wa']))
                 ->values();
 
             return ['unit' => trim($g['unit']), 'peserta' => $isi];
-        })->filter(fn ($g) => $g['peserta']->isNotEmpty())->values();
+        })->filter(fn($g) => $g['peserta']->isNotEmpty())->values();
 
         // Draft tidak pernah mengirim WA
-        $kirimBoleh     = $r->status_tampil !== 'draft';
+        $kirimBoleh = $r->status_tampil !== 'draft';
         $kirimPembaruan = $request->boolean('kirim_pembaruan', true);
 
-        $idBaru      = [];   // id rapat_undangan yang dapat undangan penuh (anggota baru)
+        $idBaru = [];   // id rapat_undangan yang dapat undangan penuh (anggota baru)
         $idPembaruan = [];   // id rapat_undangan yang dapat pemberitahuan perubahan (peserta lama)
 
-        DB::transaction(function () use (
-            $id, $data, $tempat, $selesai, $punyaSelesai, $waktuBerubah, $pesertaBerubah,
-            $peserta, $nomorBaru, $ditambah, $tetap, $dihapus, $kirimBoleh, $kirimPembaruan, $jadwalBerubah,
-            $kelompokUnit,
-            &$idBaru, &$idPembaruan
-        ) {
+        DB::transaction(function () use ($id, $data, $tempat, $selesai, $punyaSelesai, $waktuBerubah, $pesertaBerubah, $peserta, $nomorBaru, $ditambah, $tetap, $dihapus, $kirimBoleh, $kirimPembaruan, $jadwalBerubah, $kelompokUnit, &$idBaru, &$idPembaruan) {
             $baru = [
-                'nama_rapat'    => $data['nama_rapat'],
+                'nama_rapat' => $data['nama_rapat'],
                 'catatan_rapat' => $data['catatan_rapat'] ?? '',
-                'tanggal'       => $data['tanggal'],
-                'waktu'         => $data['waktu'] . ':00',
-                'tempat_rapat'  => $tempat->nama_tempat,
-                'id_tempat'     => $tempat->id_tempat,
+                'tanggal' => $data['tanggal'],
+                'waktu' => $data['waktu'] . ':00',
+                'tempat_rapat' => $tempat->nama_tempat,
+                'id_tempat' => $tempat->id_tempat,
             ];
             if ($punyaSelesai) {
                 $baru['waktu_selesai'] = $selesai ? $selesai . ':00' : null;
             }
             if ($waktuBerubah) {
                 // jadwal diubah -> pengingat WhatsApp otomatis perlu dikirim ulang
-                $baru['ingat_rapat']   = 0;
+                $baru['ingat_rapat'] = 0;
                 $baru['ingat_rapat_2'] = 0;
             }
 
@@ -376,8 +388,8 @@ class JadwalRapatController extends Controller
                 $kelompok = $this->cariKelompokSama($nomorBaru->all())
                     ?? $this->buatKelompokOtomatis($data['nama_rapat'], $data['tanggal'], $peserta);
 
-                $baru['id_kelompok']    = $kelompok->id_kelompok;
-                $baru['nama_kelompok']  = $kelompok->nama_kelompok;
+                $baru['id_kelompok'] = $kelompok->id_kelompok;
+                $baru['nama_kelompok'] = $kelompok->nama_kelompok;
                 $baru['jumlah_peserta'] = $peserta->count();
             }
 
@@ -413,7 +425,7 @@ class JadwalRapatController extends Controller
 
         // Dispatch SETELAH transaksi commit, dengan jeda acak antar pesan (config/wa.php)
         $tunda = $this->jadwalTunda(count($idBaru) + count($idPembaruan));
-        $urut  = 0;
+        $urut = 0;
         foreach ($idBaru as $idU) {
             KirimUndanganWa::dispatch((int) $idU)->delay(now()->addSeconds($tunda[$urut++]));
         }
@@ -475,16 +487,16 @@ class JadwalRapatController extends Controller
 
             if (!$sudahTercatat) {
                 DB::table('rapat_batal_tertunda')->insert([
-                    'id_rapat'             => $id,
-                    'nama_rapat'           => $r->nama_rapat,
-                    'tempat_rapat'         => $r->tempat_rapat,
-                    'waktu'                => $r->waktu,
-                    'tanggal'              => $r->tanggal->toDateString(),
-                    'id_kelompok'          => $r->id_kelompok,
-                    'nama_kelompok'        => $r->nama_kelompok,
-                    'jumlah_peserta'       => (int) ($r->jumlah_peserta ?? 0),
-                    'status'               => Rapat::NILAI_BATAL,
-                    'pengundang'           => $r->pengundang,
+                    'id_rapat' => $id,
+                    'nama_rapat' => $r->nama_rapat,
+                    'tempat_rapat' => $r->tempat_rapat,
+                    'waktu' => $r->waktu,
+                    'tanggal' => $r->tanggal->toDateString(),
+                    'id_kelompok' => $r->id_kelompok,
+                    'nama_kelompok' => $r->nama_kelompok,
+                    'jumlah_peserta' => (int) ($r->jumlah_peserta ?? 0),
+                    'status' => Rapat::NILAI_BATAL,
+                    'pengundang' => $r->pengundang,
                     'ingat_batal_tertunda' => 0,
                 ]);
             }
@@ -501,9 +513,9 @@ class JadwalRapatController extends Controller
         if ($request->boolean('kirim_wa') && !$draft) {
             $penerima = KelompokRapatDetail::where('id_kelompok', $r->id_kelompok)
                 ->get(['nama_lengkap', 'nomor_wa'])
-                ->filter(fn ($d) => WhatsAppService::normalisasiNomor((string) $d->nomor_wa) !== null)
-                ->unique(fn ($d) => WhatsAppService::normalisasiNomor((string) $d->nomor_wa))
-                ->map(fn ($d) => ['nomor' => trim((string) $d->nomor_wa), 'nama' => trim((string) $d->nama_lengkap)])
+                ->filter(fn($d) => WhatsAppService::normalisasiNomor((string) $d->nomor_wa) !== null)
+                ->unique(fn($d) => WhatsAppService::normalisasiNomor((string) $d->nomor_wa))
+                ->map(fn($d) => ['nomor' => trim((string) $d->nomor_wa), 'nama' => trim((string) $d->nama_lengkap)])
                 ->values()->all();
         }
 
@@ -511,19 +523,20 @@ class JadwalRapatController extends Controller
         [$min, $max] = $this->rentangJeda();
 
         return response()->json([
-            'pesan'      => $pesan,
-            'penerima'   => $penerima,
-            'jeda'       => [$min, $max],
-            'per_batch'  => max(0, (int) config('wa.per_batch', 0)),
+            'pesan' => $pesan,
+            'penerima' => $penerima,
+            'jeda' => [$min, $max],
+            'per_batch' => max(0, (int) config('wa.per_batch', 0)),
             'jeda_batch' => max(0, (int) config('wa.jeda_batch', 0)),
         ]);
     }
 
     /** Kirim SATU pesan pembatalan ke satu peserta (dipanggil berulang oleh browser) */
+    /** Kirim SATU pesan pembatalan ke satu peserta (dipanggil berulang oleh browser) */
     public function kirimBatalWa(Request $request, int $id, WhatsAppService $wa)
     {
         $data = $request->validate([
-            'nomor'        => 'required|string|max:20',
+            'nomor' => 'required|string|max:20',
             'alasan_batal' => 'nullable|string|max:255',
         ]);
 
@@ -542,8 +555,11 @@ class JadwalRapatController extends Controller
             return response()->json(['ok' => false, 'pesan' => 'Peserta tidak ditemukan di rapat ini.'], 422);
         }
 
+        // Pengirim + jabatan/tugas, hanya untuk teks pesan (tidak disimpan ke database)
+        $r->pengundang = \App\Models\User::pengirimRapat($r);
+
         $alasan = trim((string) ($data['alasan_batal'] ?? '')) ?: null;
-        $teks   = TemplatWa::rapatDibatalkan($r, trim((string) $anggota->nama_lengkap), $alasan);
+        $teks = TemplatWa::rapatDibatalkan($r, trim((string) $anggota->nama_lengkap), $alasan);
 
         try {
             $hasil = $wa->kirim((string) $anggota->nomor_wa, $teks);
@@ -553,7 +569,9 @@ class JadwalRapatController extends Controller
 
         if (!$hasil['ok']) {
             Log::warning('WA pembatalan rapat gagal', [
-                'id_rapat' => $id, 'nomor' => $anggota->nomor_wa, 'pesan' => $hasil['pesan'],
+                'id_rapat' => $id,
+                'nomor' => $anggota->nomor_wa,
+                'pesan' => $hasil['pesan'],
             ]);
         }
 
@@ -591,15 +609,22 @@ class JadwalRapatController extends Controller
         if ($r->tanggal->toDateString() < now()->toDateString()) {
             return back()->with('galat', 'Rapat yang tanggalnya sudah lewat tidak dapat diaktifkan kembali.');
         }
-        if (Rapat::bentrok((int) $r->id_tempat, $r->tanggal->toDateString(), substr($r->waktu, 0, 5),
-                $r->waktu_selesai ? substr($r->waktu_selesai, 0, 5) : null, $id)) {
+        if (
+            Rapat::bentrok(
+                (int) $r->id_tempat,
+                $r->tanggal->toDateString(),
+                substr($r->waktu, 0, 5),
+                $r->waktu_selesai ? substr($r->waktu_selesai, 0, 5) : null,
+                $id
+            )
+        ) {
             return back()->with('galat', 'Tempat sudah dipakai rapat lain pada jam tersebut, rapat tidak dapat diaktifkan.');
         }
 
         DB::transaction(function () use ($id) {
             Rapat::where('id_rapat', $id)->update([
-                'status'        => Rapat::STATUS_TERJADWAL,
-                'ingat_batal'   => 0,
+                'status' => Rapat::STATUS_TERJADWAL,
+                'ingat_batal' => 0,
             ]);
             DB::table('rapat_batal_tertunda')
                 ->where('id_rapat', $id)
@@ -617,17 +642,17 @@ class JadwalRapatController extends Controller
 
         $anggota = KelompokRapatDetail::where('id_kelompok', $r->id_kelompok)
             ->get(['nomor_wa', 'nama_lengkap'])
-            ->map(fn ($d) => ['nomor_wa' => trim($d->nomor_wa), 'nama' => $d->nama_lengkap])
+            ->map(fn($d) => ['nomor_wa' => trim($d->nomor_wa), 'nama' => $d->nama_lengkap])
             ->values()->all();
 
         $input = [
-            'nama_rapat'    => $r->nama_rapat,
+            'nama_rapat' => $r->nama_rapat,
             'catatan_rapat' => $r->catatan_rapat,
-            'id_tempat'     => $r->id_tempat,
-            'waktu'         => substr($r->waktu, 0, 5),
-            'peserta_json'  => json_encode($anggota),
-            'link_rapat'    => $r->link_undangan_rapat,
-            'metode'        => $r->link_undangan_rapat ? 'daring' : 'tatap_muka',
+            'id_tempat' => $r->id_tempat,
+            'waktu' => substr($r->waktu, 0, 5),
+            'peserta_json' => json_encode($anggota),
+            'link_rapat' => $r->link_undangan_rapat,
+            'metode' => $r->link_undangan_rapat ? 'daring' : 'tatap_muka',
         ];
         if (Rapat::punyaKolom('waktu_selesai') && $r->waktu_selesai) {
             $input['waktu_selesai'] = substr($r->waktu_selesai, 0, 5);
@@ -645,8 +670,8 @@ class JadwalRapatController extends Controller
     /** [min, max] detik jeda antar pesan sesuai profil di config/wa.php */
     private function rentangJeda(): array
     {
-        $semua   = (array) config('wa.profil', []);
-        $profil  = (string) config('wa.profil_bawaan', 'normal');
+        $semua = (array) config('wa.profil', []);
+        $profil = (string) config('wa.profil_bawaan', 'normal');
         [$a, $b] = $semua[$profil] ?? [3, 3];
 
         return [max(0, min($a, $b)), max($a, $b)];
@@ -661,7 +686,7 @@ class JadwalRapatController extends Controller
      */
     private function jadwalTunda(int $jumlah): array
     {
-        $semua  = (array) config('wa.profil', []);
+        $semua = (array) config('wa.profil', []);
         $profil = (string) request()->input('jeda');
         if (!isset($semua[$profil])) {
             $profil = (string) config('wa.profil_bawaan', 'normal');
@@ -671,7 +696,7 @@ class JadwalRapatController extends Controller
         $min = max(0, min($a, $b));
         $max = max($a, $b);
 
-        $perBatch  = max(0, (int) config('wa.per_batch', 0));
+        $perBatch = max(0, (int) config('wa.per_batch', 0));
         $jedaBatch = max(0, (int) config('wa.jeda_batch', 0));
 
         $hasil = [];
@@ -696,18 +721,18 @@ class JadwalRapatController extends Controller
     private function siapkanUndangan(int $idRapat, $peserta)
     {
         $nomor = $peserta->pluck('nomor_wa')->all();
-        $now   = now();
+        $now = now();
 
         $ada = RapatUndangan::where('id_rapat', $idRapat)
             ->whereIn('nomor_wa', $nomor)->pluck('nomor_wa')->all();
 
         $baris = $peserta
-            ->reject(fn ($p) => in_array($p['nomor_wa'], $ada, true))
-            ->map(fn ($p) => [
-                'id_rapat'   => $idRapat,
-                'nomor_wa'   => $p['nomor_wa'],
-                'nama'       => $p['nama'],
-                'status'     => RapatUndangan::PENDING,
+            ->reject(fn($p) => in_array($p['nomor_wa'], $ada, true))
+            ->map(fn($p) => [
+                'id_rapat' => $idRapat,
+                'nomor_wa' => $p['nomor_wa'],
+                'nama' => $p['nama'],
+                'status' => RapatUndangan::PENDING,
                 'created_at' => $now,
                 'updated_at' => $now,
             ])->values();
@@ -731,7 +756,7 @@ class JadwalRapatController extends Controller
 
         $kandidat = KelompokRapat::withCount('anggota')->get()->where('anggota_count', count($nomor));
         foreach ($kandidat as $k) {
-            $isi = $k->anggota()->pluck('nomor_wa')->map(fn ($n) => trim($n))->all();
+            $isi = $k->anggota()->pluck('nomor_wa')->map(fn($n) => trim($n))->all();
             sort($isi, SORT_STRING);
             if ($isi === $nomor) {
                 return $k;
@@ -746,7 +771,7 @@ class JadwalRapatController extends Controller
         // akhiran "rev" agar nama tidak bentrok dengan kelompok otomatis saat rapat dibuat
         $nama = mb_substr(
             KelompokRapat::PREFIX_OTOMATIS . $namaRapat . ' (' . date('d-m-Y', strtotime($tanggal)) . ') rev '
-                . now()->format('dHis'),
+            . now()->format('dHis'),
             0,
             100
         );
@@ -780,8 +805,12 @@ class JadwalRapatController extends Controller
         // Rapat Saya: hanya milik user login. Jadwal global (Super Admin): semua.
         $q = $saya ? Rapat::milikSaya() : Rapat::terlihat();
 
-        if ($dari)   { $q->where('rapat.tanggal', '>=', $dari); }
-        if ($sampai) { $q->where('rapat.tanggal', '<=', $sampai); }
+        if ($dari) {
+            $q->where('rapat.tanggal', '>=', $dari);
+        }
+        if ($sampai) {
+            $q->where('rapat.tanggal', '<=', $sampai);
+        }
 
         if ($tempat = (int) $request->query('tempat')) {
             $q->where('rapat.id_tempat', $tempat);
@@ -795,11 +824,11 @@ class JadwalRapatController extends Controller
             $like = '%' . addcslashes($kata, '%_\\') . '%';
             $q->where(function ($w) use ($like) {
                 $w->where('rapat.nama_rapat', 'like', $like)
-                  ->orWhere('rapat.catatan_rapat', 'like', $like)
-                  ->orWhere('rapat.nama_kelompok', 'like', $like)
-                  ->orWhere('rapat.tempat_rapat', 'like', $like)
-                  ->orWhere('rapat.pengundang', 'like', $like)
-                  ->orWhereRaw(sprintf(self::UNIT_ADA, 'p.nama_unit LIKE ?'), [$like]);
+                    ->orWhere('rapat.catatan_rapat', 'like', $like)
+                    ->orWhere('rapat.nama_kelompok', 'like', $like)
+                    ->orWhere('rapat.tempat_rapat', 'like', $like)
+                    ->orWhere('rapat.pengundang', 'like', $like)
+                    ->orWhereRaw(sprintf(self::UNIT_ADA, 'p.nama_unit LIKE ?'), [$like]);
             });
         }
 

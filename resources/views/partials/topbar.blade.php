@@ -16,10 +16,6 @@
     <div class="tagline">Sistem undangan, presensi dan notulensi rapat</div>
 
     <div class="topbar-kanan">
-        <button class="bell" type="button" aria-label="Notifikasi">
-            <svg class="i"><use href="#i-lonceng"/></svg>
-            <span class="bell-titik"></span>
-        </button>
         <div class="user">
             <span class="user-ava"><svg class="i"><use href="#i-user"/></svg></span>
             <span class="user-nama">{{ auth()->user()->name ?? 'SDM YNH' }}</span>

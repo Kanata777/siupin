@@ -1,5 +1,7 @@
 <?php
 
+// Simpan sebagai: app/Http/Controllers/UserController.php
+
 namespace App\Http\Controllers;
 
 use App\Models\Pegawai;
@@ -43,6 +45,7 @@ class UserController extends Controller
                 Rule::exists(Pegawai::class, 'nik')->where('aktif', 1),
                 Rule::unique(User::class, 'username'),
             ],
+            'tugas' => ['nullable', 'string', 'max:150'],
         ], [
             'nik.required' => 'Pilih pegawai terlebih dahulu.',
             'nik.exists'   => 'Pegawai tidak ditemukan atau sudah nonaktif.',
@@ -56,6 +59,7 @@ class UserController extends Controller
         $user->name = $pegawai->nama_lengkap;
         $user->username = $pegawai->nik;
         $user->password = $pegawai->nik; // di-hash oleh cast 'hashed'
+        $user->tugas = $request->input('tugas');
         $user->save();
 
         return redirect()->route('pengguna.index')
@@ -79,5 +83,19 @@ class UserController extends Controller
 
         return redirect()->route('pengguna.index')
             ->with('sukses', 'User "' . $user->name . '" berhasil dihapus.');
+    }
+
+    public function simpanTugas(Request $request, User $user)
+    {
+        $data = $request->validateWithBag('tugas', [
+            'tugas' => ['nullable', 'string', 'max:150'],
+        ], [
+            'tugas.max' => 'Jabatan/tugas maksimal 150 karakter.',
+        ]);
+
+        $user->tugas = $data['tugas'] ?? null;
+        $user->save();
+
+        return back()->with('sukses', "Jabatan/tugas {$user->name} berhasil disimpan.");
     }
 }

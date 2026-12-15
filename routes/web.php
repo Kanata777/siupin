@@ -175,6 +175,9 @@ $ruteApp = function () {
             Route::get('/pengguna', [UserController::class, 'index'])->name('pengguna.index');
             Route::post('/pengguna', [UserController::class, 'store'])->name('pengguna.store');
             Route::delete('/pengguna/{user}', [UserController::class, 'destroy'])->whereNumber('user')->name('pengguna.destroy');
+
+            // Jabatan / tugas user
+            Route::put('/pengguna/{user}/tugas', [UserController::class, 'simpanTugas'])->whereNumber('user')->name('pengguna.tugas');
         });
     });
 };

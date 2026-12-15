@@ -1,10 +1,11 @@
 <?php
 
-// Simpan sebagai: app/Jobs/KirimPembaruanRapatWa.php
+// Simpan sebagai: app/Jobs/KirimPembaruanRapatWa.php (ganti SELURUH isi file lama)
 
 namespace App\Jobs;
 
 use App\Models\RapatUndangan;
+use App\Models\User;
 use App\Services\AbsensiService;
 use App\Services\WhatsAppService;
 use Carbon\Carbon;
@@ -24,7 +25,11 @@ class KirimPembaruanRapatWa implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    /** Sama dengan KirimUndanganWa: tidak dicoba ulang otomatis agar tidak ada pesan ganda */
+    /**
+     * SENGAJA hanya 1 kali: job tidak dicoba ulang otomatis.
+     * Kalau dicoba ulang setelah provider sebenarnya sudah mengirim, penerima dapat pesan ganda.
+     * Yang gagal bisa dikirim ulang manual lewat tombol "Kirim Ulang".
+     */
     public int $tries = 1;
     public int $timeout = 60;
 
@@ -57,8 +62,9 @@ class KirimPembaruanRapatWa implements ShouldQueue
         RapatUndangan::whereKey($u->getKey())->increment('percobaan');
 
         try {
-            $hasil = $wa->kirim((string) $u->nomor_wa, $this->susunPesan($u));
+            $hasil = $wa->kirim($u->nomor_wa, $this->susunPesan($u));
         } catch (Throwable $e) {
+            // Timeout/jaringan: hasil di sisi provider tidak pasti -> jangan kirim ulang otomatis
             $this->tandaiGagal('Tidak ada respon pasti dari provider (' . $e->getMessage() . '). Cek HP penerima sebelum kirim ulang.');
             return;
         }
@@ -71,6 +77,7 @@ class KirimPembaruanRapatWa implements ShouldQueue
         $this->tandaiTerkirim();
     }
 
+    /** Jaga-jaga bila job mati mendadak */
     public function failed(Throwable $e): void
     {
         $this->tandaiGagal(mb_substr($e->getMessage(), 0, 250), false);
@@ -78,15 +85,17 @@ class KirimPembaruanRapatWa implements ShouldQueue
 
     private function tandaiTerkirim(): void
     {
+        $q = RapatUndangan::whereKey($this->idUndangan);
+
         try {
-            RapatUndangan::whereKey($this->idUndangan)
-                ->update(['status' => RapatUndangan::TERKIRIM, 'error' => null, 'terkirim_pada' => now()]);
+            $q->update(['status' => RapatUndangan::TERKIRIM, 'error' => null, 'terkirim_pada' => now()]);
         } catch (Throwable $e) {
-            Log::error('WA pembaruan terkirim tetapi gagal mencatat waktu: ' . $e->getMessage());
+            Log::error('WA terkirim tetapi gagal mencatat waktu: ' . $e->getMessage());
             try {
+                // Cadangan: catat status saja
                 RapatUndangan::whereKey($this->idUndangan)->update(['status' => RapatUndangan::TERKIRIM]);
             } catch (Throwable $e2) {
-                Log::critical('WA pembaruan terkirim tetapi status gagal dicatat (id ' . $this->idUndangan . '): ' . $e2->getMessage());
+                Log::critical('WA terkirim tetapi status gagal dicatat (id ' . $this->idUndangan . '): ' . $e2->getMessage());
             }
         }
     }
@@ -101,7 +110,7 @@ class KirimPembaruanRapatWa implements ShouldQueue
         try {
             $q->update(['status' => RapatUndangan::GAGAL, 'error' => mb_substr($alasan, 0, 250)]);
         } catch (Throwable $e) {
-            Log::error('Gagal mencatat status gagal WA pembaruan (id ' . $this->idUndangan . '): ' . $e->getMessage());
+            Log::error('Gagal mencatat status gagal WA (id ' . $this->idUndangan . '): ' . $e->getMessage());
         }
     }
 
@@ -172,7 +181,8 @@ class KirimPembaruanRapatWa implements ShouldQueue
 
         $baris[] = '';
         $baris[] = 'Mohon menyesuaikan jadwal Anda. Terima kasih.';
-        $baris[] = '_' . ($r->pengundang ?: 'SDM') . '_';
+        $baris[] = 'Dikirim oleh:';
+        $baris[] = '_' . User::pengirimRapat($r) . '_';
 
         return implode("\n", $baris);
     }
