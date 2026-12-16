@@ -11,7 +11,7 @@
         ['QR Absensi',      'qr.index',        'qr.*',          'qr',            false],
         ['Daftar Hadir',    'hadir.index',     'hadir.*',       'cek',           false],
         ['Tempat Rapat',    'tempat.index',    'tempat.*',      'ruang',         true],
-        ['Kelompok Rapat',  'kelompok.index',  'kelompok.*',    'users',         true],
+        ['Kelompok Rapat',  'kelompok.index',  'kelompok.*',    'users',         false],
         ['Tambah User',     'pengguna.index',  'pengguna.*',    'users',         true],
         ['Notulensi Rapat', 'notulensi.index', 'notulensi.*',   'catatan',       false],
         ['Status WA',       'wa.index',        'wa.*',          'berkas',        false],

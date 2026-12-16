@@ -56,6 +56,9 @@
 @section('content')
     @php($buka = $detail && !$detail['alasanTutup'])
 
+    {{-- Tempat di luar kantor disimpan sebagai "Nama (di luar kantor) - link"; di layar QR hanya nama tempatnya --}}
+    @php($tempatTampil = $detail ? preg_replace('/(\(di luar kantor\)) - .*$/su', '$1', (string) $detail['rapat']->tempat_rapat) : '')
+
     <div class="qr-alat">
         @if ($buka)
             <button type="button" class="qr-btn utama" id="btnPenuh">Layar penuh</button>
@@ -75,7 +78,7 @@
             @if ($detail)
                 <h3>{{ $detail['rapat']->nama_rapat }}</h3>
                 <p>{{ $detail['rapat']->tanggal->translatedFormat('l, d F Y') }}, pukul {{ $detail['jam'] }}
-                    @if ($detail['rapat']->tempat_rapat) di {{ $detail['rapat']->tempat_rapat }} @endif</p>
+                    @if ($tempatTampil) di {{ $tempatTampil }} @endif</p>
                 @if ($buka)
                     <div class="qr-area">
                         <div id="qrKotak" class="qr-kotak"></div>

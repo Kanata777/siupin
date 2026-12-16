@@ -16,7 +16,9 @@ class KelompokRapatController extends Controller
     private const PER_HALAMAN = 8;
 
     // ======================================================================
-    //  HALAMAN KELOMPOK RAPAT (khusus Super Admin, lihat routes/web.php)
+    //  HALAMAN KELOMPOK RAPAT (semua user login; lihat routes/web.php)
+    //   User biasa : hanya kelompok yang dia buat sendiri
+    //   Super Admin: seluruh kelompok (kolom "Dibuat Oleh" tampil)
     //  Dua halaman setara dengan tab:
     //   - /kelompok                      -> Daftar Kelompok
     //   - /kelompok?hal=anggota          -> Daftar Anggota (semua kelompok)
@@ -28,32 +30,36 @@ class KelompokRapatController extends Controller
 
         $kata  = trim((string) $request->query('q'));
         $pilih = (int) $request->query('pilih');
-        if ($pilih && !KelompokRapat::find($pilih)) {
+        if ($pilih && !KelompokRapat::milikUser()->whereKey($pilih)->exists()) {
             $pilih = 0;
         }
+        $bisaLihatSemua = (bool) auth()->user()?->isSuperAdmin();
 
         $hal  = $request->query('hal') === 'anggota' ? 'anggota' : 'daftar';
         $mode = 'mode-' . $hal;
 
         $dasar = fn () => KelompokRapat::query()
+            ->milikUser()
             ->where('nama_kelompok', 'not like', KelompokRapat::PREFIX_OTOMATIS . '%')
             ->when($kata !== '', fn ($q) => $q->where('nama_kelompok', 'like', '%' . addcslashes($kata, '%_\\') . '%'));
 
         // bila ada ?pilih=ID tanpa ?page, buka halaman tabel yang memuat kelompok tsb
         $halaman = (int) $request->query('page');
-        if (!$halaman && $pilih && ($g = KelompokRapat::find($pilih))) {
+        if (!$halaman && $pilih && ($g = KelompokRapat::milikUser()->find($pilih))) {
             $urutan  = $dasar()->where('nama_kelompok', '<', $g->nama_kelompok)->count();
             $halaman = intdiv($urutan, self::PER_HALAMAN) + 1;
         }
 
         $kelompok = $dasar()
             ->withCount('anggota')
+            ->when($bisaLihatSemua, fn ($q) => $q->with('pembuat:id,name'))
             ->orderBy('nama_kelompok')
             ->paginate(self::PER_HALAMAN, ['*'], 'page', max(1, $halaman))
             ->appends($request->except(['pilih', 'page', 'hal']));
 
         // seluruh kelompok untuk dropdown filter di halaman Daftar Anggota
         $semuaKelompok = KelompokRapat::query()
+            ->milikUser()
             ->where('nama_kelompok', 'not like', KelompokRapat::PREFIX_OTOMATIS . '%')
             ->orderBy('nama_kelompok')
             ->get(['id_kelompok', 'nama_kelompok']);
@@ -80,7 +86,7 @@ class KelompokRapatController extends Controller
         $punyaKeterangan = $konfig['punyaKeterangan'];
 
         return view('kelompok.index', compact(
-            'kelompok', 'pilih', 'kata', 'units', 'konfig', 'punyaKeterangan', 'semuaKelompok', 'hal', 'mode'
+            'kelompok', 'pilih', 'kata', 'units', 'konfig', 'punyaKeterangan', 'semuaKelompok', 'hal', 'mode', 'bisaLihatSemua'
         ));
     }
 
@@ -90,7 +96,7 @@ class KelompokRapatController extends Controller
     public function detail(int $id)
     {
         Carbon::setLocale('id');
-        $k = KelompokRapat::findOrFail($id);
+        $k = $this->kelompokSaya($id);
 
         $anggota = collect(DB::select("
             SELECT d.id_detail AS id, d.nama_lengkap AS nama, d.nomor_wa,
@@ -138,6 +144,15 @@ class KelompokRapatController extends Controller
         $tK = (new KelompokRapat)->getTable();
         $tD = (new KelompokRapatDetail)->getTable();
 
+        // User biasa hanya melihat anggota dari kelompok miliknya
+        $user    = auth()->user();
+        $batas   = '';
+        $ikatan  = [KelompokRapat::PREFIX_OTOMATIS . '%'];
+        if (!$user->isSuperAdmin()) {
+            $batas    = 'AND k.user_id = ?';
+            $ikatan[] = $user->id;
+        }
+
         $rows = DB::select("
             SELECT d.id_detail AS id, d.id_kelompok, d.nama_lengkap AS nama, d.nomor_wa,
                    k.nama_kelompok AS kelompok,
@@ -148,8 +163,9 @@ class KelompokRapatController extends Controller
               FROM {$tD} d
               JOIN {$tK} k ON k.id_kelompok = d.id_kelompok
              WHERE k.nama_kelompok NOT LIKE ?
+               {$batas}
              ORDER BY d.nama_lengkap, k.nama_kelompok
-        ", [KelompokRapat::PREFIX_OTOMATIS . '%']);
+        ", $ikatan);
 
         return response()->json(collect($rows)->map(fn ($a) => [
             'id'          => $a->id,
@@ -163,13 +179,13 @@ class KelompokRapatController extends Controller
     }
 
     /**
-     * Anggota satu kelompok (dipakai halaman Buat Rapat; terbuka untuk semua user yang login).
+     * Anggota satu kelompok (dipakai halaman Buat Rapat; terbuka untuk semua user yang login, hanya untuk kelompok miliknya).
      * Kelompok otomatis ("Peserta Rapat: ...") berisi peserta rapat milik orang lain,
      * jadi hanya boleh dibuka Super Admin.
      */
     public function anggota(int $id)
     {
-        $kelompok = KelompokRapat::findOrFail($id);
+        $kelompok = $this->kelompokSaya($id);
 
         if (!Rapat::bolehSemua() && str_starts_with((string) $kelompok->nama_kelompok, KelompokRapat::PREFIX_OTOMATIS)) {
             abort(404);
@@ -203,21 +219,33 @@ class KelompokRapatController extends Controller
 
         return response()->json([
             'id'    => $k->id_kelompok,
-            'pesan' => 'Kelompok "' . $nama . '" dibuat. Tambahkan anggotanya di tab Daftar Anggota.',
+            'pesan' => 'Kelompok "' . $nama . '" dibuat. Cari dan tambahkan anggotanya dari data pegawai.',
         ]);
     }
 
     /** Ubah nama / keterangan kelompok */
     public function ubah(Request $request, int $id)
     {
-        $k = KelompokRapat::findOrFail($id);
+        $k = $this->kelompokSaya($id);
 
         [$nama, $ket, $galat] = $this->validasiNama($request, $id);
         if ($galat) {
             return response()->json(['message' => $galat], 422);
         }
 
-        DB::transaction(function () use ($k, $id, $nama, $ket) {
+        // Perubahan anggota (opsional): 'hapus' = daftar id_detail, 'tambah' = [{nomor_wa, nama}]
+        $ubahAnggota = $request->validate([
+            'hapus'              => 'nullable|array|max:3000',
+            'hapus.*'            => 'integer',
+            'tambah'             => 'nullable|array|max:3000',
+            'tambah.*.nomor_wa'  => 'required|string|max:20',
+            'tambah.*.nama'      => 'required|string|max:100',
+        ]);
+
+        $jmlTambah = 0;
+        $jmlHapus  = 0;
+
+        DB::transaction(function () use ($k, $id, $nama, $ket, $ubahAnggota, &$jmlTambah, &$jmlHapus) {
             $data = ['nama_kelompok' => $nama];
             if (KelompokRapat::punyaKolom('keterangan')) {
                 $data['keterangan'] = $ket;
@@ -228,15 +256,45 @@ class KelompokRapatController extends Controller
             foreach (['kelompok_rapat_detail', 'rapat', 'rapat_batal_tertunda', 'hasil_rapat'] as $tabel) {
                 DB::table($tabel)->where('id_kelompok', $id)->update(['nama_kelompok' => $nama]);
             }
+
+            // keluarkan anggota (hanya yang memang milik kelompok ini)
+            if (!empty($ubahAnggota['hapus'])) {
+                $jmlHapus = KelompokRapatDetail::where('id_kelompok', $id)
+                    ->whereIn('id_detail', $ubahAnggota['hapus'])
+                    ->delete();
+            }
+
+            // tambah anggota baru, lewati nomor yang sudah ada di kelompok
+            if (!empty($ubahAnggota['tambah'])) {
+                $sudahAda = KelompokRapatDetail::where('id_kelompok', $id)->pluck('nomor_wa')
+                    ->map(fn ($n) => trim($n))->flip();
+
+                $baru = collect($ubahAnggota['tambah'])
+                    ->map(fn ($p) => ['nomor_wa' => trim($p['nomor_wa']), 'nama' => trim($p['nama'])])
+                    ->filter(fn ($p) => $p['nomor_wa'] !== '')
+                    ->unique('nomor_wa')
+                    ->reject(fn ($p) => $sudahAda->has($p['nomor_wa']))
+                    ->values();
+
+                if ($baru->isNotEmpty()) {
+                    KelompokRapat::isiAnggota($id, $nama, $baru);
+                    $jmlTambah = $baru->count();
+                }
+            }
         });
 
-        return response()->json(['id' => $id, 'pesan' => 'Kelompok berhasil diperbarui.']);
+        $pesan = 'Kelompok berhasil diperbarui.';
+        if ($jmlTambah || $jmlHapus) {
+            $pesan .= ' (' . $jmlTambah . ' anggota ditambah, ' . $jmlHapus . ' dikeluarkan)';
+        }
+
+        return response()->json(['id' => $id, 'pesan' => $pesan]);
     }
 
     /** Hapus kelompok (hanya bila belum dipakai rapat) */
     public function hapus(int $id)
     {
-        $kelompok = KelompokRapat::findOrFail($id);
+        $kelompok = $this->kelompokSaya($id);
 
         $dipakai = Rapat::where('id_kelompok', $id)->count()
                  + DB::table('rapat_batal_tertunda')->where('id_kelompok', $id)->count()
@@ -263,7 +321,7 @@ class KelompokRapatController extends Controller
     /** Tambah anggota: dari data pegawai atau input manual */
     public function tambahAnggota(Request $request, int $id)
     {
-        $k = KelompokRapat::findOrFail($id);
+        $k = $this->kelompokSaya($id);
 
         $data = $request->validate([
             'manual'              => 'nullable|boolean',
@@ -318,6 +376,8 @@ class KelompokRapatController extends Controller
     /** Keluarkan satu anggota dari kelompok */
     public function hapusAnggota(int $id, int $detail)
     {
+        $this->kelompokSaya($id);   // 404 bila bukan kelompok milik user
+
         $hapus = KelompokRapatDetail::where('id_kelompok', $id)->where('id_detail', $detail)->delete();
 
         if (!$hapus) {
@@ -328,7 +388,7 @@ class KelompokRapatController extends Controller
     }
 
     // ======================================================================
-    //  SIMPAN peserta terpilih sebagai kelompok (khusus Super Admin)
+    //  SIMPAN peserta terpilih sebagai kelompok (pemilik = user yang login)
     // ======================================================================
     public function simpan(Request $request)
     {
@@ -358,7 +418,7 @@ class KelompokRapatController extends Controller
 
         DB::transaction(function () use ($data, $nama, $peserta, $edit) {
             if ($edit) {
-                $kelompok = KelompokRapat::findOrFail($data['id_kelompok']);
+                $kelompok = $this->kelompokSaya((int) $data['id_kelompok']);
                 $kelompok->update(['nama_kelompok' => $nama]);
                 KelompokRapatDetail::where('id_kelompok', $kelompok->id_kelompok)->delete();
                 Rapat::where('id_kelompok', $kelompok->id_kelompok)->update(['nama_kelompok' => $nama]);
@@ -375,6 +435,12 @@ class KelompokRapatController extends Controller
     // ======================================================================
     //  BANTUAN
     // ======================================================================
+
+    /** Ambil kelompok milik user yang login (Super Admin: semua). Bukan miliknya -> 404. */
+    private function kelompokSaya(int $id): KelompokRapat
+    {
+        return KelompokRapat::milikUser()->findOrFail($id);
+    }
 
     /** Validasi nama kelompok. Mengembalikan [nama, keterangan, pesanGalat|null] */
     private function validasiNama(Request $request, ?int $kecuali): array
@@ -397,7 +463,9 @@ class KelompokRapatController extends Controller
             return [$nama, $ket, 'Nama kelompok tidak boleh diawali "' . KelompokRapat::PREFIX_OTOMATIS . '".'];
         }
 
+        // nama harus unik per pemilik (user lain boleh memakai nama yang sama)
         $kembar = KelompokRapat::where('nama_kelompok', $nama)
+            ->where('user_id', auth()->id())
             ->when($kecuali, fn ($q) => $q->where('id_kelompok', '!=', $kecuali))
             ->exists();
 

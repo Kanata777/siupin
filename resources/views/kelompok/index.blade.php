@@ -12,7 +12,11 @@
         <svg class="i ikon-besar"><use href="#i-users"/></svg>
         <div>
             <h1>Kelompok Rapat</h1>
-            <p class="sub">Kelola daftar kelompok peserta rapat untuk memudahkan pembuatan undangan.</p>
+            <p class="sub">
+                {{ $bisaLihatSemua
+                    ? 'Menampilkan kelompok milik semua user (Super Admin).'
+                    : 'Kelola daftar kelompok peserta rapat milik Anda untuk memudahkan pembuatan undangan.' }}
+            </p>
         </div>
     </div>
 @endsection
@@ -56,6 +60,9 @@
                             <th style="width:46px">No.</th>
                             <th>Nama Kelompok</th>
                             <th>Jumlah Anggota</th>
+                            @if ($bisaLihatSemua)
+                                <th>Dibuat Oleh</th>
+                            @endif
                             <th class="c" style="width:132px">Aksi</th>
                         </tr>
                     </thead>
@@ -69,6 +76,9 @@
                                 <td>{{ $kelompok->firstItem() + $i }}</td>
                                 <td><span class="nama-kel"><span class="ava-kel"><svg class="i"><use href="#i-users"/></svg></span><span class="teks-kel">{{ $g->nama_kelompok }}</span></span></td>
                                 <td><span class="chip-jml"><svg class="i"><use href="#i-users"/></svg><span><span class="n">{{ $g->anggota_count }}</span> Orang</span></span></td>
+                                @if ($bisaLihatSemua)
+                                    <td>{{ $g->pembuat->name ?? $g->attr('dibuat_oleh') ?? '-' }}</td>
+                                @endif
                                 <td class="aksi-sel">
                                     <div class="aksi-ikon">
                                         <button type="button" class="ikon-btn biru" data-aksi="edit" title="Ubah kelompok" aria-label="Ubah kelompok"><svg class="i"><use href="#i-pensil"/></svg></button>
@@ -78,7 +88,7 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="4" class="kosong">
+                            <tr><td colspan="{{ $bisaLihatSemua ? 5 : 4 }}" class="kosong">
                                 <svg class="i"><use href="#i-users"/></svg>
                                 <span>{{ $kata !== '' ? 'Tidak ada kelompok yang cocok dengan pencarian.' : 'Belum ada kelompok rapat. Klik "Buat Kelompok Baru".' }}</span>
                             </td></tr>
@@ -223,6 +233,17 @@
                     <label for="kKet">Keterangan</label>
                     <textarea id="kKet" rows="3" maxlength="255" placeholder="Tujuan atau deskripsi singkat kelompok"></textarea>
                 @endif
+
+                {{-- Anggota: hanya tampil saat mengubah kelompok. Pencarian memakai data pegawai (API SIM). --}}
+                <div id="kAnggotaBox" hidden style="margin-top:14px">
+                    <label for="kCariPeg">Anggota <span id="kJmlAng" class="catatan"></span></label>
+                    <div class="f-cari lebar">
+                        <svg class="i"><use href="#i-cari"/></svg>
+                        <input type="search" id="kCariPeg" placeholder="Cari pegawai untuk ditambahkan (nama, NIK, unit, atau jabatan)..." autocomplete="off">
+                    </div>
+                    <div id="kHasilPeg" class="peg-hasil" style="max-height:170px;overflow:auto"></div>
+                    <div id="kDaftarAng" class="peg-hasil" style="max-height:230px;overflow:auto;margin-top:8px"></div>
+                </div>
             </div>
             <div class="dialog-kaki">
                 <button type="button" class="btn" data-tutup>Batal</button>

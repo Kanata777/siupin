@@ -68,8 +68,9 @@ $ruteApp = function () {
     //                   (semuanya hanya data rapat yang dia buat, dibatasi di controller
     //                   lewat Rapat::terlihat() / milikSaya()).
     //                   + Laporan & Rekap (hanya data rapat yang dia buat).
+    //                   + Kelompok Rapat (hanya kelompok yang dia buat).
     //   - Super Admin : semua di atas (melihat semua data) + Jadwal Rapat, Tempat Rapat,
-    //                   Kelompok Rapat (kelola), Tambah User, dan laporan data master.
+    //                   Tambah User, dan laporan data master.
     // ----------------------------------------------------------------------
     Route::middleware(['auth', CekAkunPegawai::class])->group(function () {
 
@@ -132,8 +133,19 @@ $ruteApp = function () {
             Route::get('/{id}/data', [AbsensiController::class, 'data'])->whereNumber('id')->name('data');
         });
 
-        // Kelompok rapat: hanya route ini yang dipakai halaman Buat Rapat (memuat anggota kelompok tersimpan)
+        // Kelompok rapat: semua user login mengelola kelompoknya sendiri;
+        // Super Admin melihat semua. Pembatasan per pemilik dilakukan di KelompokRapatController
+        // lewat KelompokRapat::milikUser() (kelompok milik orang lain -> 404).
+        Route::get('/kelompok', [KelompokRapatController::class, 'index'])->name('kelompok.index');
+        Route::get('/kelompok/anggota-semua', [KelompokRapatController::class, 'anggotaSemua'])->name('kelompok.anggota.semua');
+        Route::post('/kelompok/baru', [KelompokRapatController::class, 'buat'])->name('kelompok.buat');
+        Route::post('/kelompok', [KelompokRapatController::class, 'simpan'])->name('kelompok.simpan');
+        Route::get('/kelompok/{id}/detail', [KelompokRapatController::class, 'detail'])->whereNumber('id')->name('kelompok.detail');
         Route::get('/kelompok/{id}/anggota', [KelompokRapatController::class, 'anggota'])->whereNumber('id')->name('kelompok.anggota');
+        Route::put('/kelompok/{id}', [KelompokRapatController::class, 'ubah'])->whereNumber('id')->name('kelompok.ubah');
+        Route::delete('/kelompok/{id}', [KelompokRapatController::class, 'hapus'])->whereNumber('id')->name('kelompok.hapus');
+        Route::post('/kelompok/{id}/anggota', [KelompokRapatController::class, 'tambahAnggota'])->whereNumber('id')->name('kelompok.anggota.tambah');
+        Route::delete('/kelompok/{id}/anggota/{detail}', [KelompokRapatController::class, 'hapusAnggota'])->whereNumber('id')->whereNumber('detail')->name('kelompok.anggota.hapus');
 
         // Laporan & Rekap: User biasa hanya melihat data rapat yang dia buat (dibatasi di LaporanService)
         Route::prefix('laporan')->name('laporan.')->group(function () {
@@ -153,17 +165,6 @@ $ruteApp = function () {
         // Khusus Super Admin
         // ------------------------------------------------------------------
         Route::middleware('super_admin')->group(function () {
-
-            // Kelompok rapat: halaman kelola
-            Route::get('/kelompok', [KelompokRapatController::class, 'index'])->name('kelompok.index');
-            Route::get('/kelompok/anggota-semua', [KelompokRapatController::class, 'anggotaSemua'])->name('kelompok.anggota.semua');
-            Route::post('/kelompok/baru', [KelompokRapatController::class, 'buat'])->name('kelompok.buat');
-            Route::post('/kelompok', [KelompokRapatController::class, 'simpan'])->name('kelompok.simpan');
-            Route::get('/kelompok/{id}/detail', [KelompokRapatController::class, 'detail'])->whereNumber('id')->name('kelompok.detail');
-            Route::put('/kelompok/{id}', [KelompokRapatController::class, 'ubah'])->whereNumber('id')->name('kelompok.ubah');
-            Route::delete('/kelompok/{id}', [KelompokRapatController::class, 'hapus'])->whereNumber('id')->name('kelompok.hapus');
-            Route::post('/kelompok/{id}/anggota', [KelompokRapatController::class, 'tambahAnggota'])->whereNumber('id')->name('kelompok.anggota.tambah');
-            Route::delete('/kelompok/{id}/anggota/{detail}', [KelompokRapatController::class, 'hapusAnggota'])->whereNumber('id')->whereNumber('detail')->name('kelompok.anggota.hapus');
 
             // Tempat rapat
             Route::get('/tempat-rapat', [TempatRapatController::class, 'index'])->name('tempat.index');

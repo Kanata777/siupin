@@ -2512,7 +2512,7 @@
                 timerCek = setTimeout(function () {
                     var m = mulai.value, s = selesai ? selesai.value : '';
                     if (!tanggal.value || !m || (s && s <= m)) return;
-
+    
                     var mine = ++seqCek;
                     var qs = new URLSearchParams({ tanggal: tanggal.value, waktu: m, waktu_selesai: s });
 

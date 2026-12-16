@@ -21,7 +21,6 @@
 <form method="GET" action="{{ route('laporan.index') }}" id="formLaporan">
     <input type="hidden" name="lihat" id="inLihat" value="{{ $lihat }}">
 
-    {{-- ===== Filter ===== --}}
     <div class="lap-filter">
         <div class="f-ikon f-tanggal">
             <svg class="i"><use href="#i-kalender"/></svg>
@@ -29,7 +28,6 @@
             <input type="date" name="dari" id="fDari" class="tindih tindih-kiri" value="{{ $f['dari'] }}" aria-label="Dari tanggal">
             <input type="date" name="sampai" id="fSampai" class="tindih tindih-kanan" value="{{ $f['sampai'] }}" aria-label="Sampai tanggal">
         </div>
-
         <div class="f-ikon">
             <svg class="i"><use href="#i-gedung"/></svg>
             <select name="unit" aria-label="Filter unit">
@@ -39,7 +37,6 @@
                 @endforeach
             </select>
         </div>
-
         <div class="f-ikon">
             <svg class="i"><use href="#i-pin"/></svg>
             <select name="tempat" aria-label="Filter tempat">
@@ -49,7 +46,6 @@
                 @endforeach
             </select>
         </div>
-
         <div class="f-ikon">
             <svg class="i"><use href="#i-cek"/></svg>
             <select name="status" aria-label="Filter status rapat">
@@ -59,10 +55,15 @@
                 @endforeach
             </select>
         </div>
-
         <a href="{{ route('laporan.index') }}" class="btn-ikon-filter" title="Atur ulang filter" aria-label="Atur ulang filter">
             <svg class="i"><use href="#i-ulang"/></svg>
         </a>
+    </div>
+
+    <div class="lap-preset">
+        @foreach ($ringkas as $label => $jumlah)
+            <span>{{ $label }}: <b>{{ number_format($jumlah, 0, ',', '.') }}</b> rapat</span>
+        @endforeach
     </div>
 
     <div class="lap-preset">
@@ -74,14 +75,11 @@
     </div>
 
     <div class="lap-grid">
-
-        {{-- ================= PILIH LAPORAN ================= --}}
         <section class="panel lap-kiri">
             <div class="lap-bar">
                 <h3><svg class="i"><use href="#i-berkas"/></svg> Pilih Laporan</h3>
                 <label class="pilih-semua"><input type="checkbox" id="cekSemua"> Pilih semua</label>
             </div>
-
             <div class="lap-daftar">
                 @foreach ($grup as $gKunci => $gLabel)
                     @php $isi = array_filter($daftar, fn ($d) => $d['grup'] === $gKunci); @endphp
@@ -106,9 +104,7 @@
             </div>
         </section>
 
-        {{-- ================= KANAN ================= --}}
         <div class="lap-kanan">
-
             <section class="panel lap-pratinjau">
                 <div class="lap-bar">
                     <h3><svg class="i"><use href="#i-mata"/></svg> <span id="pJudul">Pratinjau Laporan</span></h3>
@@ -127,7 +123,6 @@
                     <h3><svg class="i"><use href="#i-simpan"/></svg> Unduh Laporan</h3>
                     <span class="lap-info" id="uRingkas">Belum ada laporan dipilih</span>
                 </div>
-
                 <div class="format-grid">
                     <label class="format">
                         <input type="radio" name="format" value="xlsx" checked>
@@ -142,9 +137,17 @@
                         <span class="format-kartu"><svg class="i"><use href="#i-catatan"/></svg><b>PDF / Cetak</b><small>Simpan sebagai PDF dari dialog cetak</small></span>
                     </label>
                 </div>
-
+                <div class="f-ikon">
+                    <svg class="i"><use href="#i-kalender"/></svg>
+                    <select name="rapat" aria-label="Pilih rapat untuk daftar hadir">
+                        <option value="">Daftar Hadir: semua rapat pada periode ini</option>
+                        @foreach ($rapatList as $r)
+                            <option value="{{ $r->id_rapat }}" @selected((int) request('rapat') === (int) $r->id_rapat)>{{ \Carbon\Carbon::parse($r->tanggal)->format('d-m-Y') }} · {{ $r->nama_rapat }}</option>
+                        @endforeach
+                    </select>
+                </div>
                 <button type="submit" id="btnUnduh" class="btn btn-biru btn-unduh" formaction="{{ route('laporan.unduh') }}" disabled>
-                    <svg class="i"><use href="#i-simpan"/></svg> <span id="btnTeks">Unduh Laporan Terpilih</span>
+                    <svg class="i"><use href="#i-simpan"/></svg> <span id="btnTeks">Unduh</span>
                 </button>
             </section>
         </div>

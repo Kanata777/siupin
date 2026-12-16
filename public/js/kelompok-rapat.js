@@ -283,7 +283,12 @@
       var p = new URLSearchParams(window.location.search);
       p.set('pilih', j.id);
       p.delete('page');
-      p.delete('hal');          // setelah simpan kembali ke halaman Daftar Kelompok
+      if (id) {
+        p.delete('hal');        // setelah ubah nama: kembali ke halaman Daftar Kelompok
+      } else {
+        p.set('hal', 'anggota'); // kelompok baru: langsung ke Daftar Anggota
+        p.set('tambah', '1');    // dan buka pencarian pegawai untuk menambah anggota
+      }
       window.location.href = K.urlIndex + '?' + p.toString();
     });
   }
@@ -298,11 +303,151 @@
     $('#kJudul').textContent = k && k.id ? 'Edit Kelompok' : 'Buat Kelompok Baru';
     $('#kNama').value = k && k.nama ? k.nama : '';
     if ($('#kKet')) $('#kKet').value = k && k.ket ? k.ket : '';
+    siapkanAnggotaEdit(k && k.id ? k.id : null);
     dlgKel.showModal();
     $('#kNama').focus();
   }
 
   $('#btnBuat').addEventListener('click', function () { bukaDialogKelompok(null); });
+
+  /* ---------- Anggota di dialog ubah kelompok (cari pegawai dari data API SIM) ---------- */
+  var edBox = $('#kAnggotaBox'), edDaftar = $('#kDaftarAng'), edJml = $('#kJmlAng'),
+      edCari = $('#kCariPeg'), edHasil = $('#kHasilPeg');
+  var edAda = [];               // anggota yang sudah ada: {id, nama, nomor_wa, unit, jabatan, hapus}
+  var edBaru = new Map();       // anggota baru dari pencarian: kunci nomor -> {nomor_wa, nama, unit, jabatan}
+  var edHasilCari = [], edSeq = 0, edMuat = 0, edTimer;
+
+  function kunciWa(n) {
+    var d = String(n || '').replace(/\D+/g, '');
+    if (d.charAt(0) === '0') d = '62' + d.slice(1);
+    return d;
+  }
+  function edSudah(nomor) {
+    var k = kunciWa(nomor), ada = false;
+    edAda.forEach(function (a) { if (!a.hapus && kunciWa(a.nomor_wa) === k) ada = true; });
+    return ada || edBaru.has(k);
+  }
+
+  function edBaris(p, baru, hapus) {
+    var l = buat('div', 'peg-item');
+    l.appendChild(avatar(p.nama));
+    var kotak = buat('div', 'teks-ang');
+    kotak.appendChild(buat('b', null, p.nama));
+    kotak.appendChild(buat('small', null, [baru ? 'Baru (belum disimpan)' : null, p.unit, p.jabatan].filter(Boolean).join(' · ')));
+    l.appendChild(kotak);
+    var x = buat('button', 'ikon-btn merah kecil');
+    x.type = 'button';
+    x.title = 'Keluarkan dari kelompok';
+    x.setAttribute('aria-label', 'Keluarkan ' + p.nama);
+    x.style.marginLeft = 'auto';
+    x.appendChild(ikon('sampah'));
+    x.addEventListener('click', hapus);
+    l.appendChild(x);
+    return l;
+  }
+
+  function edGambar() {
+    edDaftar.textContent = '';
+    var tampil = edAda.filter(function (a) { return !a.hapus; });
+    var jumlah = tampil.length + edBaru.size;
+    edJml.textContent = '(' + jumlah + ' orang)';
+    if (!jumlah) {
+      edDaftar.appendChild(buat('div', 'peg-kosong', 'Belum ada anggota. Cari pegawai di atas untuk menambahkan.'));
+      return;
+    }
+    tampil.forEach(function (a) {
+      edDaftar.appendChild(edBaris(a, false, function () { a.hapus = true; edGambar(); edGambarHasil(); }));
+    });
+    edBaru.forEach(function (p, k) {
+      edDaftar.appendChild(edBaris(p, true, function () { edBaru.delete(k); edGambar(); edGambarHasil(); }));
+    });
+  }
+
+  function edGambarHasil() {
+    if (!edHasil.dataset.aktif) return;
+    edHasil.textContent = '';
+    if (!edHasilCari.length) {
+      edHasil.appendChild(buat('div', 'peg-kosong', 'Pegawai tidak ditemukan (atau belum punya nomor WA).'));
+      return;
+    }
+    edHasilCari.forEach(function (p) {
+      var ada = edSudah(p.nomor_wa);
+      var b = buat('button', 'peg-item' + (ada ? ' sudah' : ''));
+      b.type = 'button';
+      b.disabled = ada;
+      b.style.width = '100%';
+      b.style.textAlign = 'left';
+      b.appendChild(avatar(p.nama));
+      var kotak = buat('div', 'teks-ang');
+      kotak.appendChild(buat('b', null, p.nama));
+      kotak.appendChild(buat('small', null, [ada ? 'Sudah anggota' : null, p.unit, p.jabatan].filter(Boolean).join(' · ')));
+      b.appendChild(kotak);
+      b.addEventListener('click', function () {
+        edBaru.set(kunciWa(p.nomor_wa), { nomor_wa: p.nomor_wa, nama: p.nama, unit: p.unit, jabatan: p.jabatan });
+        edGambar();
+        edGambarHasil();
+      });
+      edHasil.appendChild(b);
+    });
+  }
+
+  edCari.addEventListener('input', function () {
+    clearTimeout(edTimer);
+    var q = edCari.value.trim();
+    if (q.length < 2) { edSeq++; edHasilCari = []; edHasil.textContent = ''; delete edHasil.dataset.aktif; return; }
+    var mine = ++edSeq;
+    edTimer = setTimeout(function () {
+      edHasil.dataset.aktif = '1';
+      edHasil.textContent = '';
+      edHasil.appendChild(buat('div', 'peg-kosong', 'Mencari…'));
+      api(K.urlPegawai + '?q=' + encodeURIComponent(q)).then(function (data) {
+        if (mine !== edSeq) return;                 // abaikan respons usang
+        edHasilCari = data;
+        edGambarHasil();
+      }).catch(function (er) {
+        if (mine !== edSeq) return;
+        edHasil.textContent = '';
+        edHasil.appendChild(buat('div', 'peg-kosong', er.message));
+      });
+    }, 250);
+  });
+  // Enter di kolom cari tidak boleh men-submit form ubah kelompok
+  edCari.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+
+  function siapkanAnggotaEdit(id) {
+    edAda = []; edBaru = new Map(); edHasilCari = []; edSeq++; edMuat++;
+    clearTimeout(edTimer);
+    edCari.value = '';
+    edHasil.textContent = '';
+    delete edHasil.dataset.aktif;
+    dlgKel.classList.toggle('dialog-lebar', !!id);
+    edBox.hidden = !id;
+    if (!id) return;
+
+    edJml.textContent = '';
+    edDaftar.textContent = '';
+    edDaftar.appendChild(buat('div', 'peg-kosong', 'Memuat anggota…'));
+    var mine = edMuat;
+    api(url(K.urlDetail, id)).then(function (j) {
+      if (mine !== edMuat) return;
+      edAda = (j.anggota || []).map(function (a) {
+        return { id: a.id, nama: a.nama, nomor_wa: a.nomor_wa, unit: a.unit, jabatan: a.jabatan, hapus: false };
+      });
+      edGambar();
+    }).catch(function (er) {
+      if (mine !== edMuat) return;
+      edDaftar.textContent = '';
+      edDaftar.appendChild(buat('div', 'peg-kosong', 'Gagal memuat anggota: ' + er.message));
+    });
+  }
+
+  /** Perubahan anggota yang dikirim bersama nama kelompok */
+  function edPayload() {
+    var tambah = [];
+    edBaru.forEach(function (p) { tambah.push({ nomor_wa: p.nomor_wa, nama: p.nama }); });
+    var hapus = edAda.filter(function (a) { return a.hapus; }).map(function (a) { return a.id; });
+    return { tambah: tambah, hapus: hapus };
+  }
 
   $('#formKelompok').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -310,6 +455,7 @@
     var id = $('#kId').value;
     var badan = { nama_kelompok: $('#kNama').value.trim() };
     if ($('#kKet')) badan.keterangan = $('#kKet').value.trim();
+    if (id) { var ex = edPayload(); badan.tambah = ex.tambah; badan.hapus = ex.hapus; }
 
     var tombol = $('#kSimpan');
     tombol.disabled = true;
@@ -504,8 +650,22 @@
     if (pesan) { sessionStorage.removeItem('kelToast'); notif(pesan); }
   } catch (e) { /* abaikan */ }
 
+  // ?tambah=1 (setelah kelompok baru dibuat): buka dialog pencarian pegawai otomatis
+  var bukaTambah = false;
+  try {
+    var up = new URLSearchParams(window.location.search);
+    bukaTambah = up.get('tambah') === '1';
+    if (bukaTambah) {
+      up.delete('tambah');
+      var qs0 = up.toString();
+      window.history.replaceState(null, '', window.location.pathname + (qs0 ? '?' + qs0 : ''));
+    }
+  } catch (e) { /* abaikan */ }
+
   if (K.pilih) elFKel.value = String(K.pilih);
   terapkanFilter();
   tampilHal(hal);
-  muatSemua().catch(function (e) { notif(e.message, true); });
+  muatSemua().then(function () {
+    if (bukaTambah && kini) $('#btnPegawai').click();
+  }).catch(function (e) { notif(e.message, true); });
 })();

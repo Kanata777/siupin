@@ -41,6 +41,9 @@
 
             @yield('content')
         </div>
+
+        {{-- Footer di dalam .konten agar sejajar dengan isi halaman (tidak tertutup sidebar) --}}
+        @include('partials.footer')
     </main>
 
     @stack('scripts')

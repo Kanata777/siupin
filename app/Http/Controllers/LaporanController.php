@@ -5,6 +5,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\LaporanService;
+use App\Services\XlsxDaftarHadir;
 use App\Services\XlsxWriter;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -18,20 +19,16 @@ class LaporanController extends Controller
     private const BATAS_CETAK = 5000;
     private const BATAS_PRATINJAU = 100;
 
-    // ======================================================================
-    //  HALAMAN LAPORAN & REKAP
-    // ======================================================================
     public function index(Request $request, LaporanService $svc)
     {
         Carbon::setLocale('id');
 
         $f      = $svc->filter($request);
-        $daftar = $svc->daftar();   // sudah disaring sesuai hak akses (User biasa: laporan rapat miliknya saja)
+        $daftar = $svc->daftar();
         foreach ($daftar as $kunci => $d) {
             $daftar[$kunci]['total'] = $svc->total($kunci, $f);
         }
 
-        // Hanya tampilkan grup yang punya laporan (User biasa tidak melihat grup "Data Master")
         $grup = array_intersect_key(LaporanService::GRUP, array_flip(array_column($daftar, 'grup')));
 
         $terpilih = array_values(array_intersect(array_keys($daftar), (array) $request->query('jenis', [])));
@@ -48,12 +45,13 @@ class LaporanController extends Controller
 
         // periode cepat
         $dasar = $request->except(['dari', 'sampai', 'page']);
-        $bln   = now();
+        $url   = fn (Carbon $a, Carbon $b) => route('laporan.index', $dasar + ['dari' => $a->toDateString(), 'sampai' => $b->toDateString()]);
         $lalu  = now()->subMonthNoOverflow();
         $preset = [
-            'Bulan ini'     => route('laporan.index', $dasar + ['dari' => $bln->copy()->startOfMonth()->toDateString(), 'sampai' => $bln->copy()->endOfMonth()->toDateString()]),
-            'Bulan lalu'    => route('laporan.index', $dasar + ['dari' => $lalu->copy()->startOfMonth()->toDateString(), 'sampai' => $lalu->copy()->endOfMonth()->toDateString()]),
-            'Tahun ini'     => route('laporan.index', $dasar + ['dari' => $bln->copy()->startOfYear()->toDateString(), 'sampai' => $bln->copy()->endOfYear()->toDateString()]),
+            'Minggu ini'    => $url(now()->startOfWeek(Carbon::MONDAY), now()->endOfWeek(Carbon::SUNDAY)),
+            'Bulan ini'     => $url(now()->startOfMonth(), now()->endOfMonth()),
+            'Bulan lalu'    => $url($lalu->copy()->startOfMonth(), $lalu->copy()->endOfMonth()),
+            'Tahun ini'     => $url(now()->startOfYear(), now()->endOfYear()),
             'Semua tanggal' => route('laporan.index', $dasar),
         ];
 
@@ -72,20 +70,19 @@ class LaporanController extends Controller
             'f' => $f, 'daftar' => $daftar, 'grup' => $grup, 'statusList' => LaporanService::STATUS_LABEL,
             'terpilih' => $terpilih, 'units' => $units, 'tempatList' => $tempatList,
             'preset' => $preset, 'teksRentang' => $teksRentang, 'konfig' => $konfig, 'lihat' => $lihat,
+            'ringkas' => $svc->ringkasanTotal($f),
+            'rapatList' => XlsxDaftarHadir::daftarRapat($f),
         ]);
     }
 
-    // ======================================================================
-    //  PRATINJAU (JSON)
-    // ======================================================================
     public function pratinjau(Request $request, LaporanService $svc)
     {
         $daftar = $svc->daftar();
         $jenis  = (string) $request->query('jenis');
         abort_unless(isset($daftar[$jenis]), 404);
 
-        $f      = $svc->filter($request);
-        $baris  = iterator_to_array($svc->baris($jenis, $f, self::BATAS_PRATINJAU), false);
+        $f     = $svc->filter($request);
+        $baris = iterator_to_array($svc->baris($jenis, $f, self::BATAS_PRATINJAU), false);
 
         return response()->json([
             'judul' => $daftar[$jenis]['judul'],
@@ -96,9 +93,6 @@ class LaporanController extends Controller
         ], 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
-    // ======================================================================
-    //  UNDUH: Excel (.xlsx) atau CSV (ZIP bila lebih dari satu laporan)
-    // ======================================================================
     public function unduh(Request $request, LaporanService $svc)
     {
         @set_time_limit(0);
@@ -114,7 +108,29 @@ class LaporanController extends Controller
         $format = (string) $request->query('format', 'xlsx');
         $nama   = 'laporan-siupin-' . now()->format('Ymd-His');
 
-        // ----- CSV satu laporan -----
+        // ----- Excel laporan kehadiran memakai template, selalu satu berkas -----
+        $kehadiran = ['hadir_rapat', 'anggota_hadir', 'kehadiran'];
+        if ($format === 'xlsx' && array_intersect($kehadiran, $jenis)) {
+            $id    = (int) $request->query('rapat');
+            $rapat = XlsxDaftarHadir::daftarRapat($id ? ['dari' => null, 'sampai' => null, 'tempat' => 0] + $f : $f);
+            if ($id) {
+                $rapat = $rapat->where('id_rapat', $id);
+            }
+            if ($rapat->count() > 100) {
+                return back()->with('galat', 'Daftar hadir maksimal 100 rapat. Persempit periode atau pilih satu rapat.');
+            }
+
+            $tambahan = [];
+            foreach (array_diff($jenis, $kehadiran) as $j) {
+                $tambahan[$daftar[$j]['judul']] = [$daftar[$j]['kolom'], $svc->baris($j, $f)];
+            }
+
+            $path = tempnam(sys_get_temp_dir(), 'laphadir');
+            (new XlsxDaftarHadir())->simpan($path, $rapat, $f['unit'], $tambahan);
+
+            return response()->download($path, $nama . '-daftar-hadir.xlsx')->deleteFileAfterSend(true);
+        }
+
         if ($format === 'csv' && count($jenis) === 1) {
             $j = $jenis[0];
             return response()->streamDownload(function () use ($svc, $daftar, $j, $f) {
@@ -124,7 +140,6 @@ class LaporanController extends Controller
             }, $nama . '-' . Str::slug($daftar[$j]['judul']) . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
         }
 
-        // ----- CSV beberapa laporan -> ZIP -----
         if ($format === 'csv') {
             $zipPath = tempnam(sys_get_temp_dir(), 'lapzip');
             $zip = new ZipArchive();
@@ -147,7 +162,6 @@ class LaporanController extends Controller
             return response()->download($zipPath, $nama . '.zip', ['Content-Type' => 'application/zip'])->deleteFileAfterSend(true);
         }
 
-        // ----- Excel: satu lembar per laporan -----
         $x = new XlsxWriter();
         foreach ($jenis as $j) {
             $x->tambah($daftar[$j]['judul'], $daftar[$j]['kolom'], $svc->baris($j, $f));
@@ -160,9 +174,7 @@ class LaporanController extends Controller
         ])->deleteFileAfterSend(true);
     }
 
-    // ======================================================================
-    //  CETAK / PDF (halaman siap cetak; "Simpan sebagai PDF" dari dialog cetak browser)
-    // ======================================================================
+    /** Halaman siap cetak; "Simpan sebagai PDF" dari dialog cetak browser */
     public function cetak(Request $request, LaporanService $svc)
     {
         @set_time_limit(0);
@@ -186,25 +198,21 @@ class LaporanController extends Controller
         }
 
         return view('laporan.cetak', [
-            'data'      => $data,
-            'filter'    => $svc->ringkasanFilter($f),
-            'dicetak'   => now()->translatedFormat('d F Y, H:i'),
-            'batas'     => self::BATAS_CETAK,
-            'pengguna'  => auth()->user()->name ?? 'SDM YNH',
+            'data'     => $data,
+            'filter'   => $svc->ringkasanFilter($f),
+            'dicetak'  => now()->translatedFormat('d F Y, H:i'),
+            'batas'    => self::BATAS_CETAK,
+            'pengguna' => auth()->user()->name ?? 'SDM YNH',
         ]);
     }
 
-    // ======================================================================
-    //  BANTUAN
-    // ======================================================================
-
-    /** Kunci laporan yang dipilih, sesuai urutan daftar (jenis yang tidak boleh diakses otomatis terbuang) */
+    /** Kunci laporan yang dipilih, sesuai urutan daftar */
     private function jenisDipilih(Request $request, array $daftar): array
     {
         return array_values(array_intersect(array_keys($daftar), (array) $request->query('jenis', [])));
     }
 
-    /** CSV: titik koma + BOM UTF-8 agar terbaca benar di Excel (pengaturan regional Indonesia) */
+    /** CSV: titik koma + BOM UTF-8 agar terbaca benar di Excel */
     private function tulisCsv($h, array $kolom, iterable $baris): void
     {
         fwrite($h, "\xEF\xBB\xBF");

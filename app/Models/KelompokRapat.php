@@ -1,5 +1,7 @@
 <?php
 
+// Simpan sebagai: app/Models/KelompokRapat.php (ganti SELURUH isi file lama)
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
@@ -29,7 +31,36 @@ class KelompokRapat extends Model
         return $this->hasMany(Rapat::class, 'id_kelompok', 'id_kelompok');
     }
 
-    /** Apakah tabel kelompok_rapat punya kolom opsional (keterangan, dibuat_oleh, dibuat_pada) */
+    /** Pemilik (pembuat) kelompok */
+    public function pembuat()
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /**
+     * Batasi kelompok menurut pemilik:
+     *  - Super Admin : semua kelompok
+     *  - User biasa  : hanya kelompok yang dia buat (user_id = id user)
+     * Bila kolom user_id belum ada (SQL belum dijalankan), user biasa tidak melihat apa pun.
+     */
+    public function scopeMilikUser($query, $user = null)
+    {
+        $user = $user ?: auth()->user();
+
+        if (!$user) {
+            return $query->whereRaw('1 = 0');
+        }
+        if ($user->isSuperAdmin()) {
+            return $query;
+        }
+        if (!static::punyaKolom('user_id')) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where($this->getTable() . '.user_id', $user->id);
+    }
+
+    /** Apakah tabel kelompok_rapat punya kolom opsional (keterangan, dibuat_oleh, dibuat_pada, user_id) */
     public static function punyaKolom(string $nama): bool
     {
         static $cache = [];
@@ -42,7 +73,7 @@ class KelompokRapat extends Model
         return $this->getAttributes()[$nama] ?? null;
     }
 
-    /** Buat kelompok baru (mengisi kolom opsional bila ada) */
+    /** Buat kelompok baru (mengisi kolom opsional bila ada); pemilik = user yang sedang login */
     public static function buat(string $nama, ?string $keterangan = null): self
     {
         $data = ['nama_kelompok' => $nama];
@@ -55,6 +86,9 @@ class KelompokRapat extends Model
         }
         if (static::punyaKolom('dibuat_pada')) {
             $data['dibuat_pada'] = now()->toDateTimeString();
+        }
+        if (static::punyaKolom('user_id')) {
+            $data['user_id'] = auth()->id();
         }
 
         return static::create($data);
@@ -77,12 +111,14 @@ class KelompokRapat extends Model
     }
 
     /**
-     * Daftar kelompok tersimpan untuk tabel & pilihan di halaman Buat Rapat:
+     * Daftar kelompok tersimpan untuk tabel & pilihan di halaman Buat Rapat
+     * (dibatasi menurut user yang login):
      * [['id', 'nama', 'jumlah', 'keterangan'], ...]
      */
     public static function ringkasan(): array
     {
         $grup = static::query()
+            ->milikUser()
             ->where('nama_kelompok', 'not like', self::PREFIX_OTOMATIS . '%')
             ->withCount('anggota')
             ->orderBy('nama_kelompok')

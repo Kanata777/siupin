@@ -60,6 +60,14 @@
 
         .kaki{font-size:12.5px;color:rgba(255,255,255,.55)}
 
+        /* Ilustrasi tengah panel kiri */
+        .panel > svg.ilustrasi{
+            position:absolute;left:20px;right:20px;top:84px;bottom:64px;
+            width:calc(100% - 40px);height:calc(100% - 148px);
+            pointer-events:none;z-index:0;
+        }
+        .panel > .brand,.panel > .kaki{z-index:1}
+
         /* ====== Panel kanan (form) ====== */
         .sisi-form{display:flex;align-items:center;justify-content:center;padding:32px 24px}
         .form-wrap{width:100%;max-width:380px}
@@ -156,6 +164,7 @@
             .halaman{grid-template-columns:1fr;grid-template-rows:auto 1fr}
             .panel{padding:22px 24px 26px;gap:0}
             .pesan,.kaki{display:none}
+            .panel > svg.ilustrasi{display:none}
             .sisi-form{align-items:flex-start;padding:28px 20px 40px}
         }
     </style>
@@ -181,6 +190,218 @@
                 <mask id="topeng"><rect width="100%" height="100%" fill="url(#pudar)"/></mask>
             </defs>
             <rect width="100%" height="100%" fill="url(#bintang)" mask="url(#topeng)"/>
+        </svg>
+
+        <!-- Ilustrasi: undangan, kalender, presensi, notulensi -->
+        <svg class="ilustrasi" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="glowG" cx="50%" cy="54%" r="42%">
+              <stop offset="0" stop-color="#5eea8f" stop-opacity=".30"/>
+              <stop offset="1" stop-color="#5eea8f" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="front" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#e3f5c0"/>
+              <stop offset="1" stop-color="#9fd16a"/>
+            </linearGradient>
+            <linearGradient id="back" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#7fbd57"/>
+              <stop offset="1" stop-color="#5aa03f"/>
+            </linearGradient>
+            <linearGradient id="flap" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#8ac761"/>
+              <stop offset="1" stop-color="#5a9f40"/>
+            </linearGradient>
+            <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffffff"/>
+              <stop offset="1" stop-color="#e6edf7"/>
+            </linearGradient>
+            <linearGradient id="seal" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#fbe5a0"/>
+              <stop offset="1" stop-color="#d49a36"/>
+            </linearGradient>
+            <linearGradient id="badge" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#3ccf7a"/>
+              <stop offset="1" stop-color="#17895a"/>
+            </linearGradient>
+            <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ffffff" stop-opacity=".16"/>
+              <stop offset="1" stop-color="#ffffff" stop-opacity=".05"/>
+            </linearGradient>
+            <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+              <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity=".38"/>
+            </filter>
+            <filter id="soft" x="-30%" y="-30%" width="160%" height="170%">
+              <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000" flood-opacity=".28"/>
+            </filter>
+            <filter id="blur" x="-40%" y="-400%" width="180%" height="900%"><feGaussianBlur stdDeviation="30"/></filter>
+            <!-- reusable octagram -->
+            <g id="octa">
+              <rect x="-1" y="-1" width="2" height="2"/>
+              <rect x="-1" y="-1" width="2" height="2" transform="rotate(45)"/>
+            </g>
+            <!-- 4-point sparkle -->
+            <path id="spark" d="M0,-12 C1.5,-3 3,-1.5 12,0 C3,1.5 1.5,3 0,12 C-1.5,3 -3,1.5 -12,0 C-3,-1.5 -1.5,-3 0,-12Z"/>
+            <path id="check" d="M-9,0 L-3,6.5 L10,-7" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </defs>
+          <rect width="1000" height="1000" fill="url(#glowG)"/>
+          <!-- orbit rings -->
+          <g fill="none" stroke="#ffffff">
+            <circle cx="500" cy="540" r="345" stroke-opacity=".10" stroke-dasharray="3 12" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="500" cy="540" r="268" stroke-opacity=".12" stroke-width="1.5"/>
+            <circle cx="500" cy="540" r="190" stroke-opacity=".07" stroke-width="1.5"/>
+          </g>
+          <circle cx="500" cy="195" r="7" fill="#5eea8f"/>
+          <circle cx="500" cy="195" r="14" fill="#5eea8f" opacity=".2"/>
+          <circle cx="836" cy="640" r="6" fill="#f3d27a"/>
+          <circle cx="190" cy="610" r="5" fill="#f3d27a" opacity=".8"/>
+          <circle cx="768" cy="352" r="4" fill="#fff" opacity=".6"/>
+          <!-- big octagram behind envelope -->
+          <g transform="translate(500 540) scale(215)" fill="#5eea8f" fill-opacity=".05" stroke="#f3d27a" stroke-opacity=".28" stroke-width=".006">
+            <use href="#octa"/>
+          </g>
+          <!-- ground glow under envelope -->
+          <ellipse cx="500" cy="815" rx="250" ry="26" fill="#000" opacity=".35" filter="url(#blur)"/>
+          <!-- ENVELOPE -->
+          <g filter="url(#shadow)">
+            <!-- back -->
+            <rect x="300" y="520" width="400" height="262" rx="22" fill="url(#back)"/>
+            <!-- open flap -->
+            <path d="M300,545 Q300,520 322,520 L678,520 Q700,520 700,545 L520,395 Q500,380 480,395 Z" fill="url(#flap)"/>
+          </g>
+          <!-- paper (invitation) -->
+          <g filter="url(#soft)">
+            <rect x="340" y="392" width="320" height="320" rx="16" fill="url(#paper)"/>
+          </g>
+          <!-- paper header -->
+          <rect x="340" y="392" width="320" height="64" rx="16" fill="#1d2c4c"/>
+          <rect x="340" y="430" width="320" height="26" fill="#1d2c4c"/>
+          <!-- header calendar icon -->
+          <g transform="translate(372 424)">
+            <rect x="-14" y="-12" width="28" height="26" rx="5" fill="none" stroke="#fff" stroke-width="2.6"/>
+            <path d="M-14,-3 H14" stroke="#fff" stroke-width="2.6"/>
+            <path d="M-7,-16 V-8 M7,-16 V-8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+          </g>
+          <rect x="402" y="414" width="118" height="12" rx="6" fill="#fff" opacity=".92"/>
+          <rect x="402" y="434" width="78" height="8" rx="4" fill="#9fb0cf"/>
+          <!-- paper body lines -->
+          <g fill="#c9d4e6">
+            <rect x="366" y="484" width="268" height="10" rx="5"/>
+            <rect x="366" y="508" width="224" height="10" rx="5"/>
+            <rect x="366" y="532" width="250" height="10" rx="5"/>
+          </g>
+          <!-- agenda chips -->
+          <rect x="392" y="574" width="92" height="30" rx="15" fill="#d8f2c0"/>
+          <circle cx="410" cy="589" r="6" fill="#3ccf7a"/>
+          <rect x="422" y="585" width="50" height="8" rx="4" fill="#5aa03f"/>
+          <rect x="500" y="574" width="92" height="30" rx="15" fill="#ece3c4"/>
+          <circle cx="518" cy="589" r="6" fill="#d49a36"/>
+          <rect x="530" y="585" width="50" height="8" rx="4" fill="#b88626"/>
+          <!-- green check badge on paper -->
+          <g transform="translate(618 432)">
+            <circle r="30" fill="#fff" opacity=".14"/>
+            <circle r="23" fill="url(#badge)"/>
+            <use href="#check"/>
+          </g>
+          <!-- front pocket -->
+          <g filter="url(#soft)">
+            <path d="M300,548 Q300,540 308,544 L500,690 L692,544 Q700,540 700,548 L700,760 Q700,782 678,782 L322,782 Q300,782 300,760 Z" fill="url(#front)"/>
+          </g>
+          <path d="M312,774 L476,640" stroke="#7fb352" stroke-opacity=".5" stroke-width="2" stroke-linecap="round" fill="none"/>
+          <path d="M688,774 L524,640" stroke="#7fb352" stroke-opacity=".5" stroke-width="2" stroke-linecap="round" fill="none"/>
+          <!-- seal -->
+          <g transform="translate(500 700)" filter="url(#soft)">
+            <circle r="38" fill="url(#seal)"/>
+            <circle r="31" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.6"/>
+            <g transform="scale(15)" fill="none" stroke="#8a5a12" stroke-width=".13" stroke-linejoin="round"><use href="#octa"/></g>
+            <circle r="4" fill="#8a5a12"/>
+          </g>
+          <!-- CARD: calendar (top-left) -->
+          <g transform="translate(96 232) rotate(-7)" filter="url(#soft)">
+            <rect width="236" height="206" rx="24" fill="url(#glass)" stroke="#fff" stroke-opacity=".22"/>
+            <path d="M0,24 Q0,0 24,0 H212 Q236,0 236,24 V58 H0Z" fill="#3ccf7a" fill-opacity=".88"/>
+            <rect x="58" y="-12" width="11" height="32" rx="5.5" fill="#e8eefc"/>
+            <rect x="167" y="-12" width="11" height="32" rx="5.5" fill="#e8eefc"/>
+            <rect x="26" y="22" width="86" height="12" rx="6" fill="#fff" opacity=".92"/>
+            <g fill="#fff" fill-opacity=".16">
+              <rect x="24" y="78" width="22" height="22" rx="7"/><rect x="56" y="78" width="22" height="22" rx="7"/><rect x="88" y="78" width="22" height="22" rx="7"/><rect x="120" y="78" width="22" height="22" rx="7"/><rect x="152" y="78" width="22" height="22" rx="7"/><rect x="184" y="78" width="22" height="22" rx="7"/>
+              <rect x="24" y="110" width="22" height="22" rx="7"/><rect x="56" y="110" width="22" height="22" rx="7"/><rect x="152" y="110" width="22" height="22" rx="7"/><rect x="184" y="110" width="22" height="22" rx="7"/>
+              <rect x="24" y="142" width="22" height="22" rx="7"/><rect x="56" y="142" width="22" height="22" rx="7"/><rect x="88" y="142" width="22" height="22" rx="7"/><rect x="152" y="142" width="22" height="22" rx="7"/>
+            </g>
+            <rect x="120" y="110" width="22" height="22" rx="7" fill="#f3d27a" fill-opacity=".85"/>
+            <rect x="88" y="110" width="22" height="22" rx="7" fill="#3ccf7a"/>
+            <g transform="translate(99 121) scale(.62)"><use href="#check"/></g>
+            <rect x="120" y="142" width="22" height="22" rx="7" fill="#fff" fill-opacity=".3"/>
+            <rect x="184" y="142" width="22" height="22" rx="7" fill="#fff" fill-opacity=".3"/>
+          </g>
+          <!-- CARD: presensi (top-right) -->
+          <g transform="translate(676 262) rotate(6)" filter="url(#soft)">
+            <rect width="236" height="152" rx="24" fill="url(#glass)" stroke="#fff" stroke-opacity=".22"/>
+            <!-- avatars -->
+            <g>
+              <circle cx="52" cy="54" r="27" fill="#2b406b"/>
+              <circle cx="52" cy="46" r="10" fill="#c9d6ef"/>
+              <path d="M33,72 Q52,50 71,72 Q52,80 33,72Z" fill="#c9d6ef"/>
+              <circle cx="74" cy="76" r="10" fill="url(#badge)" stroke="#16264a" stroke-width="2.5"/>
+              <g transform="translate(74 76) scale(.5)"><use href="#check"/></g>
+            </g>
+            <g>
+              <circle cx="118" cy="54" r="27" fill="#9a7a2a"/>
+              <circle cx="118" cy="46" r="10" fill="#fbeab5"/>
+              <path d="M99,72 Q118,50 137,72 Q118,80 99,72Z" fill="#fbeab5"/>
+              <circle cx="140" cy="76" r="10" fill="url(#badge)" stroke="#16264a" stroke-width="2.5"/>
+              <g transform="translate(140 76) scale(.5)"><use href="#check"/></g>
+            </g>
+            <g>
+              <circle cx="184" cy="54" r="27" fill="#2f7d5a"/>
+              <circle cx="184" cy="46" r="10" fill="#d4f3c3"/>
+              <path d="M165,72 Q184,50 203,72 Q184,80 165,72Z" fill="#d4f3c3"/>
+              <circle cx="206" cy="76" r="10" fill="url(#badge)" stroke="#16264a" stroke-width="2.5"/>
+              <g transform="translate(206 76) scale(.5)"><use href="#check"/></g>
+            </g>
+            <rect x="24" y="108" width="82" height="26" rx="13" fill="#3ccf7a" fill-opacity=".25" stroke="#3ccf7a" stroke-opacity=".6"/>
+            <text x="65" y="126" font-size="13" font-weight="700" fill="#aef5c8" text-anchor="middle">Hadir</text>
+            <rect x="120" y="116" width="92" height="9" rx="4.5" fill="#fff" opacity=".35"/>
+          </g>
+          <!-- CARD: notulensi (bottom-right) -->
+          <g transform="translate(662 770) rotate(-4)" filter="url(#soft)">
+            <rect width="256" height="136" rx="24" fill="url(#glass)" stroke="#fff" stroke-opacity=".22"/>
+            <rect x="22" y="24" width="30" height="30" rx="10" fill="#f3d27a" fill-opacity=".9"/>
+            <g transform="translate(37 39) rotate(45)">
+              <rect x="-3" y="-9" width="6" height="14" rx="1.5" fill="#6b4a0b"/>
+              <path d="M-3,5 L0,10 L3,5Z" fill="#6b4a0b"/>
+            </g>
+            <rect x="64" y="26" width="110" height="11" rx="5.5" fill="#fff" opacity=".92"/>
+            <rect x="64" y="44" width="70" height="8" rx="4" fill="#fff" opacity=".35"/>
+            <g fill="#fff" fill-opacity=".28">
+              <rect x="22" y="74" width="212" height="9" rx="4.5"/>
+              <rect x="22" y="94" width="176" height="9" rx="4.5"/>
+              <rect x="22" y="114" width="120" height="9" rx="4.5"/>
+            </g>
+            <rect x="22" y="74" width="64" height="9" rx="4.5" fill="#3ccf7a" fill-opacity=".8"/>
+          </g>
+          <!-- CHIP: clock (bottom-left) -->
+          <g transform="translate(190 770)" filter="url(#soft)">
+            <circle r="66" fill="url(#glass)" stroke="#fff" stroke-opacity=".22"/>
+            <circle r="50" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="2"/>
+            <g stroke="#fff" stroke-opacity=".55" stroke-width="3" stroke-linecap="round">
+              <path d="M0,-44 V-38"/><path d="M44,0 H38"/><path d="M0,44 V38"/><path d="M-44,0 H-38"/>
+            </g>
+            <path d="M0,0 L0,-30" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+            <path d="M0,0 L22,12" stroke="#3ccf7a" stroke-width="5" stroke-linecap="round"/>
+            <circle r="6" fill="#f3d27a"/>
+          </g>
+          <!-- sparkles -->
+          <g fill="#f3d27a">
+            <use href="#spark" transform="translate(392 168) scale(.9)" opacity=".9"/>
+            <use href="#spark" transform="translate(880 530) scale(.7)" opacity=".8"/>
+            <use href="#spark" transform="translate(120 560) scale(.6)" opacity=".7"/>
+            <use href="#spark" transform="translate(560 900) scale(.55)" opacity=".6"/>
+          </g>
+          <g fill="#5eea8f">
+            <use href="#spark" transform="translate(655 170) scale(.7)" opacity=".85"/>
+            <use href="#spark" transform="translate(300 650) scale(.5)" opacity=".7"/>
+            <use href="#spark" transform="translate(905 760) scale(.5)" opacity=".6"/>
+          </g>
         </svg>
 
         <div class="brand">

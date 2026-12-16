@@ -592,12 +592,19 @@ class RapatController extends Controller
         return $this->queryBentrok($idTempat, $tanggal, $waktu, $selesai)->exists();
     }
 
-    /** $nomor harus sudah terurut (SORT_STRING) */
+    /**
+     * Cari kelompok MILIK USER YANG LOGIN dengan anggota persis sama (untuk dipakai ulang).
+     * Kelompok milik user lain tidak pernah dipakai, termasuk oleh Super Admin.
+     * $nomor harus sudah terurut (SORT_STRING)
+     */
     private function cariKelompokSama(array $nomor): ?KelompokRapat
     {
         sort($nomor, SORT_STRING);
 
-        $kandidat = KelompokRapat::withCount('anggota')->get()->where('anggota_count', count($nomor));
+        $kandidat = KelompokRapat::where('user_id', auth()->id())
+            ->withCount('anggota')
+            ->having('anggota_count', count($nomor))
+            ->get();
         foreach ($kandidat as $k) {
             $isi = $k->anggota()->pluck('nomor_wa')->map(fn($n) => trim($n))->all();
             sort($isi, SORT_STRING);
