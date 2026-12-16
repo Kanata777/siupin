@@ -13,14 +13,14 @@ class SimpanNotulensiRequest extends FormRequest
 
     public function rules(): array
     {
-        // Draft boleh kosong; finalisasi mewajibkan tiga kolom utama.
+        // Draft boleh kosong; finalisasi hanya mewajibkan agenda.
         $wajib = $this->input('aksi') === 'final' ? 'required' : 'nullable';
 
         return [
             'aksi'                => ['required', 'in:draft,final'],
-            'agenda'              => [$wajib, 'string', 'max:5000'],
-            'pembahasan'          => [$wajib, 'string', 'max:20000'],
-            'keputusan'           => [$wajib, 'string', 'max:20000'],
+            'agenda'              => [$wajib, 'string', 'max:20000'],
+            'pembahasan'          => ['nullable', 'string', 'max:20000'],
+            'keputusan'           => ['nullable', 'string', 'max:20000'],
             'tl'                  => ['nullable', 'array', 'max:50'],
             'tl.*.uraian'         => ['nullable', 'string', 'max:255'],
             'tl.*.pic'            => ['nullable', 'string', 'max:100'],
