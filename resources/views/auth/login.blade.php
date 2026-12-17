@@ -308,14 +308,14 @@
           </g>
           <path d="M312,774 L476,640" stroke="#7fb352" stroke-opacity=".5" stroke-width="2" stroke-linecap="round" fill="none"/>
           <path d="M688,774 L524,640" stroke="#7fb352" stroke-opacity=".5" stroke-width="2" stroke-linecap="round" fill="none"/>
-          <!-- seal -->
-          <g transform="translate(500 700)" filter="url(#soft)">
-            <circle r="38" fill="url(#seal)"/>
-            <circle r="31" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.6"/>
-            <g transform="scale(15)" fill="none" stroke="#8a5a12" stroke-width=".13" stroke-linejoin="round"><use href="#octa"/></g>
-            <circle r="4" fill="#8a5a12"/>
-          </g>
-          <!-- CARD: calendar (top-left) -->
+          <!-- seal: logo Panti Asuhan Nur Hidayah -->
+  <g transform="translate(500 702)" filter="url(#soft)">
+    <circle r="60" fill="#fff"/>
+    <circle r="60" fill="none" stroke="#f3d27a" stroke-width="4"/>
+    <image href="{{ asset('img/logo-nur-hidayah.png') }}" x="-52.0" y="-50.0" width="104" height="100" preserveAspectRatio="xMidYMid meet"/>
+  </g>
+
+  <!-- CARD: calendar (top-left) -->
           <g transform="translate(96 232) rotate(-7)" filter="url(#soft)">
             <rect width="236" height="206" rx="24" fill="url(#glass)" stroke="#fff" stroke-opacity=".22"/>
             <path d="M0,24 Q0,0 24,0 H212 Q236,0 236,24 V58 H0Z" fill="#3ccf7a" fill-opacity=".88"/>
