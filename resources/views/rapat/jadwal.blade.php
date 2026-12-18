@@ -169,6 +169,13 @@
 
                         <td class="aksi-sel">
                             <div class="aksi-ikon">
+                                {{-- Lanjutkan draft: buka lagi di halaman Buat Rapat (simpan ulang / kirim undangan) --}}
+                                @if ($st === 'draft')
+                                    <a href="{{ route('rapat.draft', $r->id_rapat) }}" class="ikon-btn hijau" title="Lanjutkan draft" aria-label="Lanjutkan draft">
+                                        <svg class="i"><use href="#i-edit"/></svg><span>Draft</span>
+                                    </a>
+                                @endif
+
                                 {{-- Edit rapat --}}
                                 @if ($bolehUbah)
                                     <button type="button" class="ikon-btn biru" data-edit="{{ $r->id_rapat }}" title="Edit rapat" aria-label="Edit rapat">

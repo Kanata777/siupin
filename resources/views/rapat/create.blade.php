@@ -1701,6 +1701,8 @@
                 <form method="POST" action="{{ route('rapat.store') }}" id="formRapat" enctype="multipart/form-data">
                     @csrf
                     <input type="hidden" name="peserta_json" id="pesertaJson" value="{{ old('peserta_json') }}">
+                    {{-- Terisi bila sedang melanjutkan draft: store() memperbarui draft ini, bukan membuat baru --}}
+                    <input type="hidden" name="draft_id" value="{{ old('draft_id') }}">
 
                     <div class="grid-dua">
 
@@ -2247,6 +2249,7 @@
             var BATAS = @json($batasSiang);
             var LANGKAH = @json($langkah);
             var URL_STATUS = @json(route('rapat.status-tempat'));
+            var DRAFT_ID = @json((string) old('draft_id', ''));   // terisi saat melanjutkan draft
 
             // Waktu server saat halaman dibuka (tidak bergantung pada jam perangkat pengguna)
             var HARI_INI = @json(now()->toDateString());
@@ -2514,7 +2517,7 @@
                     if (!tanggal.value || !m || (s && s <= m)) return;
     
                     var mine = ++seqCek;
-                    var qs = new URLSearchParams({ tanggal: tanggal.value, waktu: m, waktu_selesai: s });
+                    var qs = new URLSearchParams({ tanggal: tanggal.value, waktu: m, waktu_selesai: s, draft_id: DRAFT_ID });
 
                     fetch(URL_STATUS + '?' + qs.toString(), {
                         headers: { 'Accept': 'application/json' },
@@ -2550,7 +2553,7 @@
                     antrean.push(function () {
                         if (seq !== seqSlot) { ok(null); return; }
                         aktif++;
-                        var qs = new URLSearchParams({ tanggal: tanggal.value, waktu: m, waktu_selesai: s });
+                        var qs = new URLSearchParams({ tanggal: tanggal.value, waktu: m, waktu_selesai: s, draft_id: DRAFT_ID });
                         fetch(URL_STATUS + '?' + qs.toString(), {
                             headers: { 'Accept': 'application/json' },
                             credentials: 'same-origin'

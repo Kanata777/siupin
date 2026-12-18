@@ -108,6 +108,8 @@ $ruteApp = function () {
             Route::post('/{id}/selesai', [JadwalRapatController::class, 'selesai'])->whereNumber('id')->name('selesai');
             Route::post('/{id}/aktifkan', [JadwalRapatController::class, 'aktifkan'])->whereNumber('id')->name('aktifkan');
             Route::get('/{id}/salin', [JadwalRapatController::class, 'salin'])->whereNumber('id')->name('salin');
+            // Lanjutkan draft: buka halaman Buat Rapat dengan isian draft terisi
+            Route::get('/{id}/draft', [JadwalRapatController::class, 'lanjutkanDraft'])->whereNumber('id')->name('draft');
             // Status pengiriman undangan WA (per rapat, dipakai halaman Buat Rapat)
             Route::get('/{id}/status-wa', [RapatController::class, 'statusWa'])->whereNumber('id')->name('status-wa');
             Route::post('/{id}/kirim-ulang', [RapatController::class, 'kirimUlang'])->whereNumber('id')->name('kirim-ulang');

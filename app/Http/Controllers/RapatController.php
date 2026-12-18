@@ -113,6 +113,20 @@ class RapatController extends Controller
         // peserta dikirim sebagai JSON (hidden input) dari halaman
         $request->merge(['peserta' => json_decode((string) $request->input('peserta_json'), true) ?: []]);
 
+        // Melanjutkan draft: perbarui draft tersebut, jangan buat rapat baru.
+        // Hanya draft milik user login (Super Admin: semua) yang boleh dilanjutkan.
+        $draftLama = null;
+        if ($request->filled('draft_id')) {
+            $draftLama = Rapat::terlihat()
+                ->where((new Rapat)->getKeyName(), (int) $request->input('draft_id'))
+                ->whereRaw('LOWER(status) = ?', [Rapat::STATUS_DRAFT])
+                ->first();
+
+            if (! $draftLama) {
+                return redirect()->route('rapat.saya')->with('galat', 'Draft tidak ditemukan atau sudah diproses.');
+            }
+        }
+
         // Tempat di luar kantor (sementara): tidak disimpan ke tabel tempat_rapat
         $luar = $request->input('id_tempat') === self::TEMPAT_LUAR;
 
@@ -187,7 +201,7 @@ class RapatController extends Controller
             $idTempat   = $tempat->id_tempat;
             $namaTempat = $tempat->nama_tempat;
 
-            if ($this->bentrok($idTempat, $data['tanggal'], $data['waktu'], $selesai)) {
+            if ($this->bentrok($idTempat, $data['tanggal'], $data['waktu'], $selesai, $draftLama?->getKey())) {
                 return back()->withInput()->withErrors([
                     'id_tempat' => 'Tempat sudah dipakai rapat lain pada jadwal tersebut atau kurang dari '
                     . Rapat::JEDA_MENIT . ' menit dari rapat lain. Beri jeda minimal '
@@ -205,7 +219,7 @@ class RapatController extends Controller
         $daring = ($data['metode'] ?? 'tatap_muka') === 'daring';
         $aksi   = $data['aksi'];
 
-        $rapat = DB::transaction(function () use ($data, $idTempat, $namaTempat, $peserta, $selesai, $daring, $aksi, $request) {
+        $rapat = DB::transaction(function () use ($data, $idTempat, $namaTempat, $peserta, $selesai, $daring, $aksi, $request, $draftLama) {
             // Pakai kelompok tersimpan bila anggotanya persis sama, kalau tidak buat kelompok otomatis
             $kelompok = $this->cariKelompokSama($peserta->pluck('nomor_wa')->all()) ?? $this->buatKelompokOtomatis($data['nama_rapat'], $data['tanggal'], $peserta);
 
@@ -237,7 +251,17 @@ class RapatController extends Controller
                 $baris['lampiran_path'] = $request->file('lampiran')->store('lampiran_rapat', 'public');
             }
 
-            $rapat = Rapat::create($baris);
+            if ($draftLama) {
+                // Pemilik & penyelenggara draft tidak diubah (Super Admin bisa melanjutkan draft orang lain)
+                unset($baris['pengundang'], $baris['user_id']);
+                $draftLama->update($baris);
+                $rapat = $draftLama;
+
+                // Draft belum pernah mengundang siapa pun; bersihkan sisa data undangan bila ada
+                RapatUndangan::where('id_rapat', $rapat->getKey())->delete();
+            } else {
+                $rapat = Rapat::create($baris);
+            }
 
             // Satu baris status per peserta (hanya bila langsung dikirim)
             if ($aksi === 'kirim') {
@@ -400,9 +424,12 @@ class RapatController extends Controller
         $semua   = Rapat::bolehSemua();
         $milikku = (int) auth()->id();
 
+        // Saat melanjutkan draft, draft itu sendiri tidak dianggap memakai tempat
+        $kecuali = (int) $request->query('draft_id') ?: null;
+
         $hasil = [];
         foreach (TempatRapat::pluck('id_tempat') as $id) {
-            $pakai = $this->queryBentrok((int) $id, $tg, $wk, $sl)
+            $pakai = $this->queryBentrok((int) $id, $tg, $wk, $sl, $kecuali)
                 ->orderBy('waktu')
                 ->get(['nama_rapat', 'waktu', 'waktu_selesai', 'user_id']);
 
@@ -565,9 +592,10 @@ class RapatController extends Controller
      * Query rapat lain (belum batal/tertunda) di tempat + tanggal yang jamnya bertabrakan,
      * termasuk jeda Rapat::JEDA_MENIT menit sebelum dan sesudah rapat lain.
      */
-    private function queryBentrok(int $idTempat, string $tanggal, string $waktu, ?string $selesai = null)
+    private function queryBentrok(int $idTempat, string $tanggal, string $waktu, ?string $selesai = null, ?int $kecuali = null)
     {
         $q = Rapat::where('id_tempat', $idTempat)
+            ->when($kecuali, fn($w) => $w->where('id_rapat', '!=', $kecuali))
             ->whereDate('tanggal', $tanggal)
             ->whereRaw('LOWER(status) NOT LIKE ?', ['%batal%'])
             ->whereRaw('LOWER(status) NOT LIKE ?', ['%tunda%']);
@@ -587,9 +615,9 @@ class RapatController extends Controller
     }
 
     /** Apakah tempat sudah dipakai rapat lain pada tanggal dan jam tersebut (termasuk jeda) */
-    private function bentrok(int $idTempat, string $tanggal, string $waktu, ?string $selesai = null): bool
+    private function bentrok(int $idTempat, string $tanggal, string $waktu, ?string $selesai = null, ?int $kecuali = null): bool
     {
-        return $this->queryBentrok($idTempat, $tanggal, $waktu, $selesai)->exists();
+        return $this->queryBentrok($idTempat, $tanggal, $waktu, $selesai, $kecuali)->exists();
     }
 
     /**

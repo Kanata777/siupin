@@ -135,7 +135,8 @@ class JadwalRapatController extends Controller
             'draft' => ['Draft', 'edit'],
             'dibatalkan' => ['Dibatalkan', 'silang'],
         ];
-        $wajib = ['', 'mendatang', 'berlangsung', 'selesai', 'dibatalkan'];
+        // 'draft' selalu tampil agar tab Draft tidak hilang saat jumlahnya 0 pada periode terpilih
+        $wajib = ['', 'mendatang', 'berlangsung', 'selesai', 'draft', 'dibatalkan'];
         $tab = [];
 
         foreach ($definisi as $kunci => $d) {
@@ -661,6 +662,59 @@ class JadwalRapatController extends Controller
         return redirect()->route('rapat.create')
             ->withInput($input)
             ->with('sukses', 'Data rapat disalin. Atur tanggal barunya lalu simpan atau kirim undangan.');
+    }
+
+    /**
+     * Lanjutkan draft: buka halaman Buat Rapat dengan seluruh isian draft terisi.
+     * Saat disimpan, RapatController@store memperbarui draft ini (bukan membuat rapat baru).
+     */
+    public function lanjutkanDraft(int $id)
+    {
+        $r = Rapat::terlihat()->where('rapat.id_rapat', $id)->firstOrFail();
+
+        if (strtolower((string) $r->status) !== Rapat::STATUS_DRAFT) {
+            return redirect()->route('rapat.saya')->with('galat', 'Rapat ini bukan draft.');
+        }
+
+        $anggota = KelompokRapatDetail::where('id_kelompok', $r->id_kelompok)
+            ->get(['nomor_wa', 'nama_lengkap'])
+            ->map(fn($d) => ['nomor_wa' => trim($d->nomor_wa), 'nama' => $d->nama_lengkap])
+            ->values()->all();
+
+        $daring = Rapat::punyaKolom('metode') && $r->metode
+            ? $r->metode === 'daring'
+            : (bool) $r->link_undangan_rapat;
+
+        $input = [
+            'draft_id' => $r->id_rapat,
+            'nama_rapat' => $r->nama_rapat,
+            'catatan_rapat' => $r->catatan_rapat,
+            'tanggal' => $r->tanggal->toDateString(),
+            'waktu' => substr($r->waktu, 0, 5),
+            'peserta_json' => json_encode($anggota),
+            'link_rapat' => $r->link_undangan_rapat,
+            'metode' => $daring ? 'daring' : 'tatap_muka',
+        ];
+        if (Rapat::punyaKolom('waktu_selesai') && $r->waktu_selesai) {
+            $input['waktu_selesai'] = substr($r->waktu_selesai, 0, 5);
+        }
+
+        if ($r->id_tempat !== null) {
+            $input['id_tempat'] = $r->id_tempat;
+        } elseif (!$daring) {
+            // Tempat di luar kantor: teks disusun "Nama (di luar kantor) - keterangan"
+            $input['id_tempat'] = 'luar';
+            if (preg_match('/^(.*?) \(di luar kantor\)(?: - (.*))?$/su', (string) $r->tempat_rapat, $m)) {
+                $input['tempat_luar_nama'] = $m[1];
+                $input['tempat_luar_ket'] = $m[2] ?? '';
+            } else {
+                $input['tempat_luar_nama'] = (string) $r->tempat_rapat;
+            }
+        }
+
+        return redirect()->route('rapat.create')
+            ->withInput($input)
+            ->with('sukses', 'Draft dibuka. Lengkapi lalu simpan draft atau kirim undangan.');
     }
 
     // ======================================================================
