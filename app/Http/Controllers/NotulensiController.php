@@ -1,14 +1,20 @@
 <?php
 
+// Simpan sebagai: app/Http/Controllers/NotulensiController.php (ganti SELURUH isi file lama)
+// Perubahan: setelah finalisasi, job KirimLaporanRapatWa dikirim ke antrean.
+
 namespace App\Http\Controllers;
 
 use App\Http\Requests\SimpanNotulensiRequest;
+use App\Jobs\KirimLaporanRapatWa;
 use App\Models\BerkasNotulensi;
 use App\Models\Notulensi;
 use App\Models\Rapat;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class NotulensiController extends Controller
 {
@@ -109,9 +115,21 @@ class NotulensiController extends Controller
             }
         });
 
+        // Finalisasi -> kirim laporan rapat (Excel + pesan "rapat telah berakhir") ke WA pembuat rapat.
+        // Lewat antrean, jadi tombol tidak menunggu. Kegagalan antrean tidak boleh membatalkan finalisasi.
+        if ($final) {
+            try {
+                KirimLaporanRapatWa::dispatch((int) $rapat->id_rapat);
+            } catch (Throwable $e) {
+                Log::error('Gagal memasukkan laporan rapat ke antrean (rapat ' . $rapat->id_rapat . '): ' . $e->getMessage());
+            }
+        }
+
         return redirect()
             ->route('notulensi.edit', $rapat->id_rapat)
-            ->with('sukses', $final ? 'Notulensi difinalisasi.' : 'Draft notulensi tersimpan.');
+            ->with('sukses', $final
+                ? 'Notulensi difinalisasi. Laporan rapat sedang dikirim ke WhatsApp pembuat rapat.'
+                : 'Draft notulensi tersimpan.');
     }
 
     /** Buka kembali notulensi final untuk diubah. */

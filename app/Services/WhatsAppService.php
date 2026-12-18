@@ -1,6 +1,7 @@
 <?php
 
-// Simpan sebagai: app/Services/WhatsAppService.php  (versi Watzap.id)
+// Simpan sebagai: app/Services/WhatsAppService.php  (ganti SELURUH isi file lama)
+// Perubahan: ditambah kirimBerkas() untuk mengirim dokumen (Excel) lewat Watzap.id (endpoint send_file_url).
 
 namespace App\Services;
 
@@ -13,9 +14,25 @@ class WhatsAppService
      * Kirim satu pesan teks lewat Watzap.id.
      *
      * @return array{ok: bool, pesan: string, respon: array}
-     * @throws RuntimeException bila provider/jaringan bermasalah (agar job di-retry)
+     * @throws RuntimeException bila provider/jaringan bermasalah
      */
     public function kirim(string $nomor, string $pesan): array
+    {
+        return $this->panggil('send_message', $nomor, ['message' => $pesan]);
+    }
+
+    /**
+     * Kirim dokumen lewat Watzap.id (send_file_url). Berkas harus bisa dibuka publik lewat $urlBerkas.
+     *
+     * @return array{ok: bool, pesan: string, respon: array}
+     * @throws RuntimeException bila provider/jaringan bermasalah
+     */
+    public function kirimBerkas(string $nomor, string $urlBerkas): array
+    {
+        return $this->panggil('send_file_url', $nomor, ['url' => $urlBerkas]);
+    }
+
+    private function panggil(string $endpoint, string $nomor, array $isi): array
     {
         $apiKey    = (string) config('wa.token');
         $numberKey = (string) config('wa.number_key');
@@ -34,14 +51,13 @@ class WhatsAppService
         $res = Http::timeout((int) config('wa.timeout', 20))
             ->acceptJson()
             ->asJson()
-            ->post($base . '/v1/send_message', [
+            ->post($base . '/v1/' . $endpoint, [
                 'api_key'    => $apiKey,
                 'number_key' => $numberKey,
                 'phone_no'   => $target,
-                'message'    => $pesan,
-            ]);
+            ] + $isi);
 
-        // Gangguan di sisi provider -> lempar agar dicoba ulang
+        // Gangguan di sisi provider
         if ($res->serverError()) {
             throw new RuntimeException('Provider WA error HTTP ' . $res->status());
         }
