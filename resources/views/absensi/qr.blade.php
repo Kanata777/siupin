@@ -263,6 +263,8 @@
                     fetch(urlData, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
                         .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
                         .then(function (d) {
+                            // Rapat selesai / jam habis / ditandai selesai: muat ulang agar QR langsung hilang
+                            if (d.tutup) { location.reload(); return; }
                             if (d.qr && d.qr !== urlQr) { urlQr = d.qr; qr.makeCode(d.qr); }
                         })
                         .catch(function () { /* coba lagi pada putaran berikutnya */ });

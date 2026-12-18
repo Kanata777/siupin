@@ -431,13 +431,13 @@ class RapatController extends Controller
         foreach (TempatRapat::pluck('id_tempat') as $id) {
             $pakai = $this->queryBentrok((int) $id, $tg, $wk, $sl, $kecuali)
                 ->orderBy('waktu')
-                ->get(['nama_rapat', 'waktu', 'waktu_selesai', 'user_id']);
+                ->get(['nama_rapat', 'waktu', 'waktu_selesai', 'user_id', DB::raw(Rapat::ekspresiAkhirEfektif() . ' AS akhir_efektif')]);
 
             $hasil[$id] = [
                 'tersedia' => $pakai->isEmpty(),
                 'dipakai'  => $pakai->map(fn($r) => (($semua || (int) $r->user_id === $milikku) ? $r->nama_rapat : 'Rapat lain') . ' ('
                     . substr($r->waktu, 0, 5)
-                    . ($r->waktu_selesai ? '–' . substr($r->waktu_selesai, 0, 5) : '')
+                    . ($r->akhir_efektif ? '–' . substr($r->akhir_efektif, 0, 5) : '')
                     . ')')->values(),
             ];
         }
@@ -604,7 +604,8 @@ class RapatController extends Controller
         $mulai        = $waktu . ':00';
         $akhir        = ($selesai && $punyaSelesai) ? $selesai . ':00' : $mulai;
 
-        $selesaiLama = $punyaSelesai ? 'COALESCE(waktu_selesai, waktu)' : 'waktu';
+        // Rapat yang selesai lebih awal membebaskan tempat sejak jam diselesaikan (+ jeda)
+        $selesaiLama = Rapat::ekspresiAkhirEfektif();
         $jeda        = sprintf('%02d:%02d:00', intdiv(Rapat::JEDA_MENIT, 60), Rapat::JEDA_MENIT % 60);
 
         // bentrok bila: mulai_baru <= selesai_lama + jeda  DAN  selesai_baru + jeda >= mulai_lama

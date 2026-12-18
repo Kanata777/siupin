@@ -158,6 +158,12 @@
                             <div class="tgl-waktu">
                                 <span><svg class="i"><use href="#i-kalender"/></svg> {{ $r->tanggal->translatedFormat('d M Y') }}</span>
                                 <span><svg class="i"><use href="#i-jam"/></svg> {{ $mulai }}{{ $akhir ? ' – ' . $akhir : '' }} WIB</span>
+                                @if ($st === 'selesai' && !empty($r->selesai_pada))
+                                    @php $sp = \Carbon\Carbon::parse($r->selesai_pada); @endphp
+                                    <span title="Waktu rapat ditandai selesai"><svg class="i"><use href="#i-cek"/></svg>
+                                        Selesai pukul {{ $sp->format('H:i') }}{{ $sp->toDateString() !== $r->tanggal->toDateString() ? ', ' . $sp->translatedFormat('d M Y') : '' }} WIB
+                                    </span>
+                                @endif
                             </div>
                         </td>
 

@@ -1,7 +1,5 @@
 <?php
 
-// Simpan sebagai: app/Http/Controllers/AbsensiController.php (file baru)
-
 namespace App\Http\Controllers;
 
 use App\Models\Rapat;
@@ -46,26 +44,33 @@ class AbsensiController extends Controller
         $rapat   = $this->cari($id);
         $selesai = $rapat->getAttributes()['waktu_selesai'] ?? null;
         $jam     = substr((string) $rapat->waktu, 0, 5) . ($selesai ? ' – ' . substr((string) $selesai, 0, 5) : '');
+        $tutup   = AbsensiService::alasanTutup($rapat);
 
         return view('absensi.hadir', [
             'rapat'       => $rapat,
             'jam'         => $jam,
-            'urlQr'       => AbsensiService::urlQr($rapat->id_rapat),
+            // alamat QR hanya dibuat saat absensi terbuka
+            'urlQr'       => $tutup ? null : AbsensiService::urlQr($rapat->id_rapat),
             'berganti'    => (bool) config('absen.qr_berganti', true),
             'urlScan'     => AbsensiService::urlScan(),
             'urlData'     => route('hadir.data', $rapat->id_rapat),
             'awal'        => AbsensiService::ringkasan($rapat),
-            'alasanTutup' => AbsensiService::alasanTutup($rapat),
+            'alasanTutup' => $tutup,
         ]);
     }
 
-    /** Data terbaru (JSON) untuk pembaruan otomatis di halaman Daftar Hadir */
+    /** Data terbaru (JSON) untuk pembaruan otomatis di halaman Daftar Hadir dan halaman QR */
     public function data(int $id)
     {
         $rapat = $this->cari($id);
+        $tutup = AbsensiService::alasanTutup($rapat);
 
-        // 'qr' = alamat QR terbaru (berganti tiap menit), dipakai halaman untuk menyegarkan QR
-        return response()->json(AbsensiService::ringkasan($rapat) + ['qr' => AbsensiService::urlQr($rapat->id_rapat)]);
+        // 'qr'    = alamat QR terbaru (berganti tiap menit); null bila absensi ditutup
+        // 'tutup' = alasan absensi ditutup (null bila masih terbuka); halaman QR memuat ulang saat terisi
+        return response()->json(AbsensiService::ringkasan($rapat) + [
+            'qr'    => $tutup ? null : AbsensiService::urlQr($rapat->id_rapat),
+            'tutup' => $tutup,
+        ]);
     }
 
     // ------------------------------------------------------------------

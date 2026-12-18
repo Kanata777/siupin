@@ -174,6 +174,27 @@ class Rapat extends Model
     }
 
     /**
+     * Ekspresi SQL jam selesai EFEKTIF (kolom tanpa alias tabel) untuk pengecekan bentrok tempat.
+     * Rapat yang diselesaikan lebih awal dari jadwal (selesai_pada di hari yang sama, sebelum jam
+     * selesai terjadwal) membebaskan tempat sejak jam diselesaikan; jeda JEDA_MENIT tetap berlaku
+     * karena ditambahkan oleh pemanggil. Selain itu dipakai jam selesai terjadwal.
+     */
+    public static function ekspresiAkhirEfektif(): string
+    {
+        $dasar = static::punyaKolom('waktu_selesai') ? 'COALESCE(waktu_selesai, waktu)' : 'waktu';
+
+        if (! static::punyaKolom('selesai_pada')) {
+            return $dasar;
+        }
+
+        return "(CASE WHEN selesai_pada IS NOT NULL
+                       AND (LOWER(status) LIKE '%laksana%' OR LOWER(status) LIKE '%selesai%')
+                       AND DATE(selesai_pada) = DATE(tanggal)
+                      THEN LEAST($dasar, TIME(selesai_pada))
+                      ELSE $dasar END)";
+    }
+
+    /**
      * Apakah tempat sudah dipakai rapat lain (yang belum batal/tertunda)
      * pada tanggal dan jam yang bertabrakan, termasuk jeda JEDA_MENIT menit
      * sebelum dan sesudah rapat lain.
@@ -193,7 +214,7 @@ class Rapat extends Model
         $mulai = $waktu . ':00';
         $akhir = ($selesai && $punyaSelesai) ? $selesai . ':00' : $mulai;
 
-        $selesaiLama = $punyaSelesai ? 'COALESCE(waktu_selesai, waktu)' : 'waktu';
+        $selesaiLama = static::ekspresiAkhirEfektif();
         $jeda = sprintf('%02d:%02d:00', intdiv(static::JEDA_MENIT, 60), static::JEDA_MENIT % 60);
 
         // bentrok bila: mulai_baru <= selesai_lama + jeda  DAN  selesai_baru + jeda >= mulai_lama

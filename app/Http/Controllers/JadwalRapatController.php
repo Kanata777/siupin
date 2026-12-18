@@ -594,7 +594,12 @@ class JadwalRapatController extends Controller
                 ->with('galat', 'Isi dan finalisasi notulensi terlebih dahulu sebelum menyelesaikan rapat.');
         }
 
-        Rapat::where('id_rapat', $id)->update(['status' => Rapat::NILAI_SELESAI]);
+        $ubah = ['status' => Rapat::NILAI_SELESAI];
+        if (Rapat::punyaKolom('selesai_pada')) {
+            // Jam rapat benar-benar diselesaikan: bila lebih awal dari jadwal, tempat bebas 30 menit setelahnya
+            $ubah['selesai_pada'] = now();
+        }
+        Rapat::where('id_rapat', $id)->update($ubah);
 
         return back()->with('sukses', 'Rapat "' . $r->nama_rapat . '" ditandai selesai.');
     }
