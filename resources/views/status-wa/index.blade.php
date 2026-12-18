@@ -63,7 +63,7 @@
 
 <div class="wa-halaman">
     <div class="wa-judul">
-        <p>Pantau undangan WhatsApp dari seluruh rapat, filter yang gagal atau pending, dan kirim ulang.</p>
+        <p>Pantau undangan WhatsApp dari seluruh rapat, saring berdasarkan status, dan kirim ulang yang gagal.</p>
         <label class="wa-otomatis">
             <input type="checkbox" id="wa-auto" checked> Segarkan otomatis (15 detik)
         </label>
@@ -72,11 +72,11 @@
     {{-- Filter & pencarian (di luar #wa-live supaya isinya tidak hilang saat auto-refresh) --}}
     <form method="GET" action="{{ route('wa.index') }}" class="wa-form">
         <select name="status" onchange="this.form.submit()">
+            <option value="semua" @selected($filter === 'semua')>Semua status</option>
             <option value="bermasalah" @selected($filter === 'bermasalah')>Gagal + Pending</option>
             <option value="gagal" @selected($filter === 'gagal')>Gagal</option>
             <option value="pending" @selected($filter === 'pending')>Pending</option>
             <option value="terkirim" @selected($filter === 'terkirim')>Terkirim</option>
-            <option value="semua" @selected($filter === 'semua')>Semua status</option>
         </select>
 
         <select name="rapat" onchange="this.form.submit()">

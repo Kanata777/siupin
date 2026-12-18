@@ -17,7 +17,7 @@ class StatusWaController extends Controller
     private const PER_HALAMAN = 25;
     private const MAKS_KIRIM_ULANG = 1000;
 
-    /** GET /status-wa  ?status=bermasalah|gagal|pending|terkirim|semua &rapat=ID &q= */
+    /** GET /status-wa  ?status=semua|bermasalah|gagal|pending|terkirim &rapat=ID &q= (bawaan: semua) */
     public function index(Request $request)
     {
         $tu = (new RapatUndangan)->getTable();
@@ -25,7 +25,10 @@ class StatusWaController extends Controller
         $tr = $rapatModel->getTable();
         $pk = $rapatModel->getKeyName();
 
-        $filter = (string) $request->query('status', 'bermasalah');
+        $filter = (string) $request->query('status', 'semua');
+        if (!in_array($filter, ['semua', 'bermasalah', 'gagal', 'pending', 'terkirim'], true)) {
+            $filter = 'semua';
+        }
         $idRapat = (int) $request->query('rapat');
         $kata = trim((string) $request->query('q'));
 
@@ -54,8 +57,8 @@ class StatusWaController extends Controller
             'gagal' => $q->where("$tu.status", RapatUndangan::GAGAL),
             'pending' => $q->where("$tu.status", RapatUndangan::PENDING),
             'terkirim' => $q->where("$tu.status", RapatUndangan::TERKIRIM),
-            'semua' => null,
-            default => $q->whereIn("$tu.status", [RapatUndangan::GAGAL, RapatUndangan::PENDING]),
+            'bermasalah' => $q->whereIn("$tu.status", [RapatUndangan::GAGAL, RapatUndangan::PENDING]),
+            default => null, // semua status
         };
 
         $daftar = $q
