@@ -42,4 +42,12 @@ return [
         'key_name' => env('SIM_API_KEY_NAME', 'X-API-KEY'),
     ],
 
+    'sso' => [
+        'url'           => env('SSO_BASE_URL', 'https://one.nhsolo.com'),
+        'internal_url'  => env('SSO_INTERNAL_URL'),
+        'client_id'     => env('SSO_CLIENT_ID'),
+        'client_secret' => env('SSO_CLIENT_SECRET'),
+        'redirect_uri'  => env('SSO_REDIRECT_URI'),
+    ],
+
 ];

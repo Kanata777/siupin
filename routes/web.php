@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\SsoController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\RapatController;
 use App\Http\Controllers\JadwalRapatController;
@@ -57,6 +58,8 @@ $ruteApp = function () {
         Route::get('/login', [AuthController::class, 'tampil'])->name('login');
         Route::post('/login', [AuthController::class, 'masuk'])->name('login.proses');
     });
+    Route::get('/sso/login', [SsoController::class, 'redirect'])->name('sso.login');
+    Route::get('/sso/callback', [SsoController::class, 'callback'])->name('sso.callback');
     Route::post('/logout', [AuthController::class, 'keluar'])->middleware('auth')->name('logout');
 
     // ----------------------------------------------------------------------

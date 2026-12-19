@@ -78,6 +78,12 @@
             margin:0 0 18px;padding:10px 12px;border-radius:8px;font-size:13.5px;
             background:#eaf5ee;color:var(--hijau-tua);border:1px solid #c6e2d1;
         }
+        .alert-galat{
+            margin:0 0 18px;padding:11px 13px;border-radius:8px;font-size:13.5px;line-height:1.5;
+            background:#fdf2f2;color:var(--galat);border:1px solid #f5c6c4;
+            display:flex;gap:8px;align-items:flex-start;
+        }
+        .alert-galat svg{width:17px;height:17px;flex:none;margin-top:2px}
 
         .field{margin-bottom:18px}
         label{display:block;font-size:13.5px;font-weight:500;margin-bottom:7px}
@@ -147,6 +153,25 @@
         .putar{display:none;width:17px;height:17px;border:2.4px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:putar .7s linear infinite}
         button.masuk.memuat .putar{display:block}
         @keyframes putar{to{transform:rotate(360deg)}}
+
+        .pemisah{
+            display:flex;align-items:center;gap:12px;margin:18px 0;
+            font-size:12.5px;color:#7a8898;
+        }
+        .pemisah::before,.pemisah::after{content:"";flex:1;height:1px;background:var(--garis)}
+
+        a.masuk-sso{
+            width:100%;padding:12.5px 16px;border:1.5px solid var(--hijau);border-radius:10px;
+            background:var(--hijau);color:#fff;text-decoration:none;
+            font:inherit;font-weight:600;font-size:15px;
+            display:flex;align-items:center;justify-content:center;gap:9px;
+            transition:background .15s, border-color .15s, transform .08s, box-shadow .15s;
+            box-shadow:0 6px 16px rgba(47,125,79,.2);
+        }
+        a.masuk-sso:hover{background:var(--hijau-tua);border-color:var(--hijau-tua)}
+        a.masuk-sso:active{transform:translateY(1px)}
+        a.masuk-sso:focus-visible{outline:3px solid rgba(47,125,79,.45);outline-offset:2px}
+        a.masuk-sso svg{width:18px;height:18px;flex:none}
 
         .bantuan{margin:22px 0 0;text-align:center;font-size:13px;color:var(--redup)}
 
@@ -427,6 +452,13 @@
                 <div class="info" role="status">{{ session('status') }}</div>
             @endif
 
+            @error('sso')
+                <div class="alert-galat" role="alert">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2v.1"/></svg>
+                    <span>{{ $message }}</span>
+                </div>
+            @enderror
+
             <form method="POST" action="{{ route('login.proses') }}" id="formMasuk" novalidate>
                 @csrf
 
@@ -479,6 +511,16 @@
                     <span class="teks-tombol">Masuk</span>
                 </button>
             </form>
+
+            <div class="pemisah">atau</div>
+
+            <a href="{{ route('sso.login') }}" class="masuk-sso" id="tombolSso">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/>
+                    <path d="M9.5 12.2l1.8 1.8 3.5-3.8"/>
+                </svg>
+                <span>Masuk dengan NH One Access</span>
+            </a>
 
             <p class="bantuan">Lupa kata sandi? Hubungi admin SIUPIN.</p>
         </div>
